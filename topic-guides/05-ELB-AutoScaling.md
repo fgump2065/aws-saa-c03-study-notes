@@ -27,6 +27,9 @@ Networking is described in "layers" — the OSI model — and the exam expects y
 | **GWLB** (Gateway) | 3 | IP packets (GENEVE) | Sends traffic *through* appliance fleets | "third-party firewall/IDS/IPS" |
 | **CLB** (Classic) | 4/7 | Legacy | Older, limited feature set | Prefer ALB/NLB for new designs; CLB may fit explicit legacy scenarios |
 
+### Internet-facing vs internal; Availability Zones
+
+An ELB scheme determines whether the load balancer is **internet-facing** or **internal**. Both use DNS names; an internet-facing load balancer has public reachability, while an internal load balancer is reachable from connected private networks. Enable subnets in at least two AZs for regional high availability, and make sure the target group has healthy capacity in those AZs. An ELB is Regional; cross-Region failover needs a second regional endpoint and DNS/global routing such as Route 53 or Global Accelerator.
 ### ALB — the smart host (Layer 7)
 
 The ALB opens every envelope. Because it reads HTTP, it can make **content-based routing** decisions:
@@ -37,7 +40,7 @@ The ALB opens every envelope. Because it reads HTTP, it can make **content-based
 
 Key facts to lock in:
 
-- Targets can be **EC2 instances, private IPs, Lambda functions, or containers (ECS)** — grouped into **target groups**.
+- Targets can be **EC2 instances, private IPs, Lambda functions, or containers (ECS)** — grouped into **target groups**. For gRPC/HTTP2 target protocol versions, ALB target types are instance or IP (not Lambda); gRPC requires an HTTPS listener.
 - The ALB terminates the client connection and opens a new one to the target, so the target sees the ALB's IP. The real client IP is passed in the **X-Forwarded-For** header. *"App needs the client's IP behind an ALB"* → read X-Forwarded-For.
 - **AWS WAF attaches to ALB** (a web application firewall inspects HTTP — it needs Layer 7, so it can't attach to an NLB).
 - **Sticky sessions**: a cookie pins a user to the same target — for legacy apps that store session state locally. (Better design: externalize session to ElastiCache/DynamoDB, but "sticky sessions" is the quick fix answer.)
@@ -61,7 +64,7 @@ The Gateway Load Balancer has exactly **one job**: transparently push all traffi
 - Uses the **GENEVE protocol on port 6081** (a recognizable exam factoid).
 - Keyword mapping is mechanical: *"inspect traffic with third-party / partner security appliances"* → **GWLB**.
 
-### CLB — the retired host
+### CLB — the legacy host
 
 Classic Load Balancer is the legacy generation. Prefer ALB/NLB for new designs, but do not treat CLB as categorically invalid if a question explicitly describes an existing legacy architecture or a CLB-specific constraint.
 
@@ -90,6 +93,9 @@ An ASG is a rule that says: "keep a fleet of instances alive, sized between thes
 - **min / desired / max**: the ASG always steers actual count toward **desired**, clamped between min and max. Scaling policies work by changing desired.
 - If an instance dies, the ASG **replaces it automatically** — self-healing for free.
 
+### Mixed instances and Spot capacity rebalancing
+
+A mixed instances policy lets one ASG use multiple compatible instance types and combine On-Demand and Spot capacity, such as an On-Demand base with Spot for flexible excess work. Diversifying types and AZs gives Auto Scaling more capacity pools to choose from. With **Capacity Rebalancing** enabled, Auto Scaling attempts to launch a replacement when Spot sends a rebalance recommendation, then drains/replaces the at-risk instance after the replacement is healthy. This is proactive best effort, not a guarantee that interruption will be avoided; keep the application interruption-tolerant.
 ### Scaling policies — match the keyword
 
 | Policy | What it does | Exam keyword |
@@ -99,21 +105,27 @@ An ASG is a rule that says: "keep a fleet of instances alive, sized between thes
 | **Scheduled** | Scale at known times | "**every Monday 9am**", "month-end batch", predictable |
 | **Predictive** | Machine learning forecasts load and scales **ahead** of it | Recurring patterns, "proactively" |
 
-- **Cooldown and instance warm-up are different.** The default cooldown for simple scaling is 300 seconds; it suppresses repeated simple-scaling actions. Instance warm-up controls when a new instance contributes metrics to dynamic scaling and is **not configured by default** (if unset, scaling policies can fall back to cooldown). Set it to the application startup/stabilization time; 300 seconds is only a starting point. *"ASG launches too many instances in bursts"* → review policy type and warm-up/cooldown.
+- **Cooldown and instance warm-up are different.** The default cooldown for simple scaling is 300 seconds; it suppresses repeated simple-scaling actions. Default instance warm-up controls when a new instance contributes metrics to dynamic scaling and is **not configured by default**; if unset, target tracking/step scaling can fall back to default cooldown, while predictive scaling has no default warm-up. Set warm-up to the application startup/stabilization time; 300 seconds is only a starting point. *"ASG launches too many instances in bursts"* → review policy type and warm-up/cooldown.
 
-### THE health-check trap (this WILL be on your exam)
+### Lifecycle hooks and warm pools
+
+- **Lifecycle hooks** pause an instance during launch or termination so you can bootstrap/configure it before serving traffic, or drain work/save logs before termination. They enter a wait state and must be completed before timeout; they do not guarantee a termination task finishes if the hook times out.
+- **Warm pools** keep pre-initialized instances in a stopped, hibernated, or running state so they can enter service faster when demand rises. Use them when boot/initialization time is long; they add cost and need careful lifecycle/bootstrap handling.
+
+### The health-check trap
 
 By default, an ASG uses **EC2 status checks only** — is the VM itself running? But an instance can be perfectly *running* while the app on it is crashed, hung, or returning 500s. The ASG shrugs: "VM's alive, looks fine to me."
 
 THE trap: *"the load balancer marks instances unhealthy but the ASG never replaces them"* → **enable ELB health checks on the ASG**. Then the ASG trusts the LB's application-level verdict and terminates + replaces app-dead instances.
 
+**Health-check grace period:** gives a new instance time to finish booting before ASG acts on ELB health failures. The console default is 300 seconds; CLI/SDK default is 0. Set it to match real initialization time (or use lifecycle hooks), and pair it with a suitable instance warm-up. Too short can cause launch/terminate loops; too long delays replacement of genuinely unhealthy instances.
 ### The ASG + SQS pattern
 
 Classic decoupling architecture: workers in an ASG consume jobs from an SQS queue. Scale on the queue metric — ideally a **custom metric of backlog per instance** (`ApproximateNumberOfMessagesVisible` ÷ instance count) with target tracking. *"Scale workers based on pending jobs"* → **SQS queue depth drives the ASG**, not CPU.
 
 ### Termination policy (scale-in: who dies first?)
 
-Default behavior balances capacity across AZs first, then prefers instances on outdated launch configurations/templates (launch configuration, different template, then older version). If there is still a choice, it may terminate the instance closest to the next billing hour; this matters less now that most EC2 usage is billed per second.
+Default behavior first balances capacity across AZs. In the selected AZ it prefers instances launched from a launch configuration, a noncurrent launch template, or an older version of the current template. If instances use the same launch template version, it may terminate the instance closest to the next billing hour. That tie-breaker matters less for many per-second-billed Linux instances, but billing models vary.
 
 ## The layered HA picture
 
@@ -169,15 +181,20 @@ Route 53 (DNS)  ──►  can direct traffic away from a REGION   (configured f
 | Classic Load Balancer | Legacy; usually choose ALB/NLB for new designs |
 | Multiple TLS certs, one LB | SNI |
 | Errors during scale-in | Deregistration delay (draining) |
-| Balance targets across AZs | ALB cross-zone on by default; NLB/GWLB off by default (NLB cross-zone incurs data-transfer charges) |
+| Balance targets across AZs | ALB cross-zone on by default; NLB/GWLB off by default (NLB cross-zone can add inter-AZ data-transfer charges) |
 | Client IP behind ALB | X-Forwarded-For |
 | "Keep CPU at X%" simply | Target Tracking |
 | Known time spikes | Scheduled scaling |
 | ML-forecasted scaling | Predictive scaling |
-| ASG ignores app-level failures | Enable ELB health checks on ASG |
-| Scale on job backlog | SQS queue depth metric |
+| ASG ignores app-level failures | Enable ELB health checks on ASG; set a realistic health-check grace period |
+| Scale on job backlog | SQS backlog-per-instance custom metric |
 | Unhealthy target | ELB health checks stop routing; ASG replacement needs ELB checks enabled |
-| Region-level failover | Route 53 (DNS, slower) |
+| Region-level failover | Route 53 (DNS, resolver caching affects timing) |
+| On-Demand baseline plus interruptible scalable capacity | ASG mixed instances policy + Spot; diversify instance types/AZs |
+| Replace Spot proactively when at risk | ASG Capacity Rebalancing (best effort, interruption can still happen) |
+| Bootstrap before serving / drain before terminate | ASG lifecycle hooks |
+| Reduce scale-out delay for long boot times | ASG warm pool |
+| App startup delay causes unhealthy replacement loop | Increase ASG health-check grace period to cover initialization |
 
 One layer down from the load balancer sits the network it all lives in — subnets, gateways, and firewalls — which is exactly where Section 6 (VPC) picks up.
 
@@ -188,8 +205,13 @@ One layer down from the load balancer sits the network it all lives in — subne
 - [ELB cross-zone behavior](https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html)
 - [NLB client IP preservation](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html)
 - [ASG health checks](https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-checks-overview.html)
+- [ASG health-check grace period](https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-check-grace-period.html)
+- [ASG mixed instance groups](https://docs.aws.amazon.com/autoscaling/ec2/userguide/mixed-instances-groups-set-up-overview.html)
+- [ASG Spot Capacity Rebalancing](https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-capacity-rebalancing.html)
 - [ASG instance warm-up](https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-default-instance-warmup.html)
 - [ASG default termination policy](https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-termination-policies.html)
+- [ASG lifecycle hooks](https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html)
+- [ASG warm pools](https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html)
 - [PrivateLink service targets](https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html)
 
 

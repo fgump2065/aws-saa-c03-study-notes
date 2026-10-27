@@ -8,7 +8,7 @@ The exam loves this section because it's mostly a **matching game**: read the sc
 
 ### WAF — the Layer 7 bouncer
 
-**AWS WAF** (Web Application Firewall) works at **Layer 7** — the application layer — meaning it actually *reads HTTP requests*: URLs, headers, query strings, body content. Jargon check: "Layer 7" is the top of the OSI networking model, where HTTP lives; Layers 3/4 are raw IP packets and TCP connections.
+**AWS WAF** (Web Application Firewall) inspects **HTTP(S) requests**: URLs, headers, query strings, and an inspectable portion of the body. Body inspection has configured size limits; larger inspection limits can add cost. Jargon check: "Layer 7" is the top of the OSI networking model, where HTTP lives; Layers 3/4 are raw IP packets and TCP connections.
 
 Because WAF reads HTTP, it can catch things a packet firewall never could:
 
@@ -16,14 +16,14 @@ Because WAF reads HTTP, it can catch things a packet firewall never could:
 |---|---|
 | **SQL injection rules** | `' OR 1=1 --` hiding in a form field |
 | **XSS rules** | Cross-Site Scripting — malicious `<script>` tags in input |
-| **Rate-based rules** | Too many requests **per IP** in 5 minutes → block that IP |
+| **Rate-based rules** | Count requests by source IP by default, or configured aggregation keys; evaluation window is 1, 2, 5, or 10 minutes (default 5) |
 | **Geo-match** | Block or allow by country |
 | **IP sets** | Explicit allow/deny lists of IP addresses |
-| **Managed rule groups** | Pre-built rule packs from AWS/vendors (e.g., **OWASP Top 10** core rule set) |
+| **Managed rule groups** | Pre-built rule packs from AWS/vendors (e.g., AWS Core Rule Set for common web vulnerabilities, including some OWASP-aligned threats) |
 
-**Exam gold:** *"rate limit requests per IP"* → **WAF rate-based rule**. Every time.
+**Exam pattern:** *"rate limit requests per IP"* → **WAF rate-based rule**. Source IP is the default aggregation key, but you can configure other keys or combinations. Behind a proxy, use a forwarded-IP header only when the proxy controls and sanitizes it; otherwise clients may spoof the value. A rate rule applies its configured action to requests over the limit; if that action is **Count**, it only counts and continues evaluation—it does not block or limit them. Enforcement is approximate, not an exact quota or precise per-minute counter.
 
-And a lovely testing feature: **Count mode** — the rule *counts* matches instead of blocking, so you can test rules against production traffic without breaking real users. "Evaluate a new rule without impacting users" → Count mode.
+Rule actions include **Allow**, **Block**, **Count**, **CAPTCHA**, and **Challenge**. **Count** is non-terminating: it records matches and continues evaluating later rules, making it useful for testing against live traffic without blocking users. CAPTCHA and Challenge can incur extra charges.
 
 **Where can WAF attach?** Only to **Layer 7 fronts**:
 
@@ -32,34 +32,38 @@ And a lovely testing feature: **Count mode** — the rule *counts* matches inste
   ┌──────────────────────────┐         ┌─────────────────────┐
   │  CloudFront              │         │  NLB  (Layer 4!)     │
   │  ALB                     │         │  EC2 directly        │
-  │  API Gateway             │         │  Route 53            │
+  │  API Gateway REST API    │         │  Route 53            │
   │  AppSync                 │         └─────────────────────┘
   │  Cognito User Pools      │
+  │  App Runner              │
+  │  AWS Verified Access     │
+  │  AWS Amplify             │
+  │  Bedrock AgentCore GW    │
   └──────────────────────────┘
 ```
 
-THE trap: *"attach WAF to a Network Load Balancer"* → **impossible**. NLB is Layer 4 (TCP) — it never parses HTTP, so a Layer 7 firewall has nothing to read. WAF needs an L7 front: **CloudFront, ALB, API Gateway, AppSync, or Cognito**.
+THE trap: *"attach WAF to a Network Load Balancer"* → **impossible**. NLB is Layer 4 (TCP) — it never parses HTTP, so a Layer 7 firewall has nothing to read. WAF can protect **CloudFront distributions** (create the web ACL and its rule resources in `us-east-1`) and regional **ALBs, API Gateway REST APIs, AppSync APIs, Cognito user pools, App Runner, Verified Access, Amplify, and Bedrock AgentCore gateways**. It does not directly attach to API Gateway HTTP APIs, NLBs, EC2 instances, or Route 53. For an ECS service, protect its supported front end such as an ALB or CloudFront distribution.
 
 ### Shield — the riot police (DDoS)
 
 **DDoS** = Distributed Denial of Service — thousands of machines flooding you with traffic to knock you offline.
 
 - **Shield Standard**: **free, automatic, for everyone**. Protects against common **Layer 3/4** attacks (SYN floods, UDP reflection). You already have it — nothing to enable.
-- **Shield Advanced**: **~$3,000/month** (1-year commitment). Adds **Layer 7 DDoS protection**, a **24/7 DDoS Response Team (DRT)** of human experts you can call mid-attack, and **cost protection** — AWS refunds the scaling charges the attack caused.
+- **Shield Advanced**: **$3,000/month per organization** subscription with a **1-year commitment**, plus data-transfer-out charges for protected resources. Adds application-layer DDoS protections and Shield Response Team support (requires an eligible Support plan, currently including Business Support+, Enterprise Support, or Unified Operations). DDoS cost protection is conditional; check eligible resources, attack attribution, and current terms. Confirm current pricing before purchase.
 
-**Memory hook:** any question mentioning **L7 DDoS, expert help, or refunds for attack-driven scaling** → **Shield Advanced**. A plain "protect against common DDoS at no cost" → **Shield Standard** (it's already on).
+**Memory hook:** **application-layer DDoS mitigation, Shield Response Team, or eligible DDoS cost protection** → **Shield Advanced**. Response Team support has a separate Support plan requirement; Advanced itself does not mean AWS operates your application or guarantees availability.
 
 ### Firewall Manager — the head of security for the whole chain
 
-You have 50 AWS accounts in an **AWS Organization**. You want every ALB in every account — including accounts created *next month* — to automatically get your WAF rules. Manually? Nightmare. **AWS Firewall Manager** is the **central policy manager**: define security policies once (WAF rules, Shield Advanced, Security Group rules, Network Firewall rules) and it **auto-applies them across the organization**, including to **new accounts and new resources as they appear**.
+You have many AWS accounts in an **AWS Organization** and need centrally managed security policies for in-scope resources. **AWS Firewall Manager** is the **central policy manager** for policies such as WAF, Shield Advanced, security groups, Network Firewall, and Route 53 Resolver DNS Firewall. Policies can include new accounts and resources as they appear, subject to the policy scope and remediation settings.
 
-**Prerequisites (exam-tested):** requires **AWS Organizations** + **AWS Config** enabled.
+**Prerequisites (exam-tested):** use an AWS Organizations organization with **all features** enabled, designate a Firewall Manager administrator, and enable **AWS Config in each account and Region containing resources to protect**.
 
 THE trap: *"every new account automatically gets the security policies"* → that word **automatically across accounts** means **Firewall Manager**, not WAF alone. WAF is the rule; Firewall Manager is the rollout machine.
 
 ### Network Firewall — the VPC-wide inspector
 
-**AWS Network Firewall** is a **managed firewall for your whole VPC**, inspecting traffic at **Layers 3 through 7** — think intrusion prevention, domain filtering, stateful rules for *all* traffic entering/leaving the VPC, not just HTTP to one ALB. Scenario says *"inspect all traffic in the VPC"* or *"filter outbound traffic to specific domains for the entire VPC"* → **Network Firewall**.
+**AWS Network Firewall** is a managed VPC firewall/IDS/IPS with **stateless packet rules** and **stateful flow-aware Suricata-compatible rules** that can inspect supported application protocols. Optional TLS inspection decrypts and re-encrypts eligible traffic for deeper inspection. You deploy firewall endpoints and configure routes so intended traffic flows through them; it does not automatically inspect every VPC flow. Symmetric routing is important for stateful inspection.
 
 ### The detection zoo — one-liners you must know cold
 
@@ -67,17 +71,19 @@ These are pure matching questions. Burn in the one-liners:
 
 | Service | One-liner |
 |---|---|
-| **GuardDuty** | **ML threat detection** on **CloudTrail, VPC Flow Logs, DNS logs** — no agents. Finds **cryptomining, unusual API calls, compromised credentials** |
-| **Macie** | **PII / sensitive data discovery in S3** (ML finds credit cards, SSNs) |
-| **Inspector** | **Vulnerability scanner** — **CVEs** on **EC2 (via SSM agent), ECR container images, Lambda** |
-| **Security Hub** | **Aggregation dashboard** — collects findings from all the above + runs compliance standards (CIS, PCI) |
+| **GuardDuty** | Threat detection using foundational CloudTrail management events, VPC Flow Logs, and DNS logs; optional protection plans add sources such as S3 data events, EKS audit/runtime, RDS login activity, malware scanning, and Lambda network activity |
+| **Macie** | S3 security/privacy monitoring plus sensitive-data discovery using managed/custom identifiers and allow lists; can run jobs or automated discovery |
+| **Inspector** | Vulnerability scanning for **EC2, ECR images, and Lambda**; EC2 can use SSM agent or eligible EBS-snapshot agentless scanning. Optional Code Security scans code/dependencies/IaC; network reachability findings focus on EC2 |
+| **Security Hub** | Unified experience to prioritize/correlate findings and exposures, and manage response workflows |
+| **Security Hub CSPM** | Security posture evaluation against controls/standards (AWS FSBP, CIS, PCI); uses AWS Config for many controls |
 | **Detective** | **Investigate AFTER a finding** — builds a graph of relationships to find **root cause** |
 | **Artifact** | **Download AWS compliance reports** (SOC, PCI, ISO) to hand to auditors |
 
 Mental model of the flow:
 
 ```
-GuardDuty/Macie/Inspector ──findings──▶ Security Hub (one dashboard)
+GuardDuty/Macie/Inspector ──findings──▶ Security Hub (prioritize/correlate)
+Security Hub CSPM ──posture controls/standards──▶ findings and exposures
                                               │
                               "wait, WHY did this happen?"
                                               ▼
@@ -86,7 +92,7 @@ GuardDuty/Macie/Inspector ──findings──▶ Security Hub (one dashboard)
 
 THE trap: *"GuardDuty vs Inspector"* — GuardDuty watches **behavior in logs** (threats happening now); Inspector scans **software for vulnerabilities** (holes that *could* be exploited). Threat = GuardDuty; CVE = Inspector.
 
-THE trap: *"Macie for EC2 or RDS"* → no. **Macie is S3-only.**
+THE trap: *"Macie for EC2 or RDS"* → no. Macie discovers sensitive data in **supported objects in S3 general purpose buckets**; it does not scan an RDS database directly. To analyze a database export, first place a supported export in S3.
 
 ## Question patterns
 
@@ -96,17 +102,17 @@ THE trap: *"Macie for EC2 or RDS"* → no. **Macie is S3-only.**
 
 > *"Protection against common DDoS attacks at no additional cost"* → **Shield Standard** (free, automatic, L3/L4).
 
-> *"Company suffered a large DDoS, wants expert support during attacks and refunds for attack-related scaling costs"* → **Shield Advanced** (DRT + cost protection = the $3k tier).
+> *"Company needs application-layer DDoS protection, eligible expert response, and cost protection"* → **Shield Advanced** (check Support plan, subscription, and program eligibility; price includes usage fees).
 
 > *"Ensure WAF rules are applied to all ALBs across 50 accounts, including future accounts"* → **Firewall Manager** (org-wide auto-apply; needs Organizations + Config).
 
 > *"Identify S3 buckets containing personally identifiable information"* → **Macie** (PII in S3, full stop).
 
-> *"Alert when EC2 instances are used for cryptocurrency mining or credentials are compromised"* → **GuardDuty** (ML on CloudTrail/Flow/DNS logs, agentless).
+> *"Detect cryptomining or compromised credentials using AWS threat signals"* → **GuardDuty** (foundational CloudTrail/Flow/DNS sources, with optional protection plans for additional telemetry).
 
-> *"Continuously scan EC2 instances and container images for software vulnerabilities (CVEs)"* → **Inspector** (SSM agent on EC2, ECR, Lambda).
+> *"Continuously scan EC2 instances and container images for software vulnerabilities (CVEs)"* → **Inspector** (EC2 agent-based or eligible agentless scans; ECR and Lambda scanning also available).
 
-> *"Single pane of glass for security findings across all accounts and services"* → **Security Hub** (the aggregation dashboard).
+> *"Single pane of glass for security findings across all accounts and services"* → **Security Hub** for prioritizing/correlating findings; **Security Hub CSPM** for security posture controls and standards.
 
 > *"After a GuardDuty finding, analyze and identify the root cause of the incident"* → **Detective** (post-finding investigation graph).
 
@@ -117,18 +123,35 @@ THE trap: *"Macie for EC2 or RDS"* → no. **Macie is S3-only.**
 | Keyword | Answer |
 |---|---|
 | SQLi / XSS / HTTP filtering | WAF |
-| Rate limit per IP | WAF rate-based rule |
-| Test rule without blocking | WAF Count mode |
-| WAF attach points | CloudFront, ALB, API GW, AppSync, Cognito (never NLB/EC2) |
+| Approximate rate control | WAF rate-based rule; Count action only measures, it does not enforce limit |
+| Test rule without blocking | WAF Count (non-terminating; continues rule evaluation) |
+| WAF attach points | CloudFront, ALB, API Gateway REST, AppSync, Cognito, App Runner, Verified Access, Amplify, AgentCore GW; CloudFront ACL in us-east-1 |
 | Free automatic DDoS (L3/L4) | Shield Standard |
-| L7 DDoS / DRT / cost protection | Shield Advanced ($3k/mo) |
-| Security policies across org, auto for new accounts | Firewall Manager (needs Organizations + Config) |
-| Inspect ALL VPC traffic L3–L7 | Network Firewall |
-| Cryptomining / odd API calls / no agents | GuardDuty |
-| PII in S3 | Macie |
-| CVEs on EC2/ECR/Lambda | Inspector |
-| One findings dashboard + compliance checks | Security Hub |
+| Application-layer DDoS / DRT / eligible cost protection | Shield Advanced ($3k/mo + usage; 1-year commitment; DRT support-plan requirements) |
+| Security policies across org, auto for in-scope new accounts/resources | Firewall Manager (Organizations all-features + delegated admin + Config in relevant accounts/Regions) |
+| Inspect routed VPC traffic | Network Firewall stateless packet + stateful Suricata-compatible rules; route flows through endpoints |
+| Threat findings from AWS telemetry | GuardDuty; optional plans add data/runtime sources |
+| Sensitive data / PII in S3 | Macie (jobs or automated discovery) |
+| Vulnerabilities on EC2/ECR/Lambda; code/IaC | Inspector; EC2 agent-based or eligible agentless scanning; optional Code Security |
+| Prioritize/correlate security findings and exposures | Security Hub |
+| Configuration posture / CIS, PCI, FSBP controls | Security Hub CSPM (uses Config for many controls) |
 | Root cause after a finding | Detective |
 | SOC/PCI/ISO reports for auditors | Artifact |
+
+### Official references
+
+- [AWS WAF protected resources and scope](https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html)
+- [AWS WAF rate-based rules](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-high-level-settings.html)
+- [AWS WAF rule actions](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-action.html)
+- [AWS Firewall Manager prerequisites](https://docs.aws.amazon.com/waf/latest/developerguide/getting-started-fms.html)
+- [Shield Advanced capabilities](https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-summary-capabilities.html)
+- [Shield Response Team support requirements](https://docs.aws.amazon.com/whitepapers/latest/aws-best-practices-ddos-resiliency/support.html)
+- [Shield Advanced pricing](https://aws.amazon.com/shield/pricing/)
+- [AWS Network Firewall rule engines](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-rules-engines.html)
+- [AWS Network Firewall TLS inspection](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-configurations.html)
+- [Macie automated sensitive data discovery](https://docs.aws.amazon.com/macie/latest/user/discovery-asdd.html)
+- [Amazon Inspector scan types](https://docs.aws.amazon.com/inspector/latest/user/scanning-resources.html)
+- [Security Hub and Security Hub CSPM](https://docs.aws.amazon.com/securityhub/latest/userguide/)
+- [AWS GuardDuty data sources](https://docs.aws.amazon.com/guardduty/latest/ug/)
 
 You've now got the security crew sorted — next up, the service that decides who your app's *users* even are: Cognito.

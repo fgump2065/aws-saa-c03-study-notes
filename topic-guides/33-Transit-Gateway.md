@@ -6,7 +6,7 @@ Remember VPC peering? It connects exactly **two** VPCs — a **1:1 cable** betwe
 
 Now do the math. Full connectivity between n VPCs needs **n(n-1)/2** peering connections. **10 VPCs = 45 peerings.** 25 VPCs = 300. Add on-premises links and you have a plate of spaghetti nobody can debug.
 
-**Transit Gateway (TGW)** is the **airport hub**. Instead of every city flying direct to every other city, everyone flies through the hub. Each VPC, VPN, or Direct Connect link gets **one attachment** to the TGW, and the hub routes between all of them — a **star topology** with **transitive routing** (A can reach C through the hub, no direct cable needed).
+**Transit Gateway (TGW)** is the **airport hub**. Instead of every city flying direct to every other city, everyone flies through the hub. VPCs, Site-to-Site VPNs, and Direct Connect gateways can attach to a TGW; TGW route tables control which attachments can route to one another. This hub-and-spoke design enables transitive routing when the route tables and VPC subnet routes allow it.
 
 ## What you can attach
 
@@ -14,13 +14,14 @@ Now do the math. Full connectivity between n VPCs needs **n(n-1)/2** peering con
 |---|---|
 | **VPCs** | Thousands, one attachment each |
 | **Site-to-Site VPN** | On-prem via internet |
-| **Direct Connect** | Via a **transit VIF** |
-| **Another TGW** | **TGW peering** for cross-region hubs |
+| **Direct Connect gateway** | Through a transit VIF; DX is integrated with a TGW through a Direct Connect gateway |
+| **Another TGW** | **TGW peering** for inter-Region or inter-account connectivity; peering routes are static and not transitive through a peer |
+| **SD-WAN / virtual appliance** | **Transit Gateway Connect** attachment (GRE tunnels + BGP) over an underlying VPC or DX attachment |
 
 - **Cross-account sharing**: share a TGW with other AWS accounts using **AWS RAM** (Resource Access Manager) — one hub for the whole organization.
-- **Route tables per attachment = segmentation.** Give prod and dev different TGW route tables and **prod can't see dev**, even though both hang off the same hub. This is how you isolate environments while still routing everyone to on-premises.
-- **THE trap: TGW is the ONLY AWS service that supports IP multicast.** See the word "multicast" → answer is Transit Gateway, done.
-- **Appliance mode**: keeps both directions of a traffic flow going through the *same* network appliance (firewall/inspection VPC) — the keyword for centralized traffic inspection.
+- **Route table association vs. propagation matters.** Each attachment is associated with one TGW route table, which determines how traffic arriving from that attachment is routed. An attachment can propagate routes into multiple TGW route tables. Use separate route tables and controlled propagation/static routes to segment prod and dev; also configure the VPC subnet route tables to send traffic to TGW.
+- **Multicast:** TGW supports IP multicast through a multicast domain and VPC attachments. Check supported AZs, instance types, and IGMP/static group membership requirements; the domain is not automatic just because a VPC is attached.
+- **Appliance mode** on the inspection VPC attachment preserves flow symmetry by keeping both traffic directions on the same network interface/AZ for a flow. It does not create inspection routes; configure TGW and VPC routes as well. For reliable flow stickiness, use one TGW connected to that appliance VPC.
 
 ## Cost reality check
 
@@ -28,6 +29,8 @@ TGW charges **per attachment per hour + per GB processed**. VPC peering has **no
 
 - **2–3 VPCs** that just need to talk → **peering is still the right answer** (cheaper, simpler).
 - **Many VPCs, on-prem connectivity, transitive routing** → TGW earns its keep.
+
+TGW also supports **1:1 NAT** for selected overlapping-CIDR designs, but it requires explicit NAT rules and route planning and is not a general NAT Gateway replacement. If the need is only to expose one application/service without network-wide connectivity, **PrivateLink** is usually a tighter fit.
 
 ## TGW vs PrivateLink (quick recap)
 
@@ -48,23 +51,38 @@ TGW charges **per attachment per hour + per GB processed**. VPC peering has **no
 
 > *"Share the network hub across 50 AWS accounts"* → **TGW shared via AWS RAM**
 
-> *"Connect hub networks in us-east-1 and eu-west-1"* → **TGW peering** (cross-region hub-to-hub)
+> *"Connect hub networks across Regions"* → **TGW peering**; add routes on both sides (peering uses static TGW routes and does not provide transitive routing through a peer)
 
-> *"All inter-VPC traffic must pass through a firewall appliance"* → **TGW with appliance mode** (symmetric flows through the inspection VPC)
+> *"All inter-VPC traffic must pass through a firewall appliance"* → **TGW with appliance mode** (symmetric flows through the inspection VPC; routes must steer both directions)
+
+> *"Connect an SD-WAN appliance to a TGW with BGP over GRE"* → **Transit Gateway Connect**
+
+> *"Overlapping VPC CIDRs must communicate through translation"* → Evaluate **TGW 1:1 NAT** with explicit translation routes, or application-level connectivity such as PrivateLink if only a service needs exposure.
 
 ## Pocket card
 
 | Keyword | Answer |
 |---|---|
 | Many VPCs + on-prem, central hub | Transit Gateway |
-| Transitive routing | Transit Gateway (peering can't) |
+| Transitive routing | TGW routes between attachments when both TGW and VPC routes permit |
 | n(n-1)/2 peering explosion | Transit Gateway |
 | Multicast | Transit Gateway (only one) |
-| Isolate prod/dev at the hub | TGW route tables |
+| Isolate prod/dev at the hub | Association selects one TGW route table; propagation installs routes in tables |
 | Cross-account TGW | Share via AWS RAM |
-| Cross-region hubs | TGW peering |
-| DX into TGW | Transit VIF |
+| Cross-Region hubs | TGW peering + static routes on both TGWs |
+| DX into TGW | Transit VIF to Direct Connect Gateway, associated with TGW |
+| SD-WAN / GRE + BGP appliance | Transit Gateway Connect |
+| Overlapping CIDR translation | TGW 1:1 NAT (explicit rules/routes; narrow use case) |
 | Only 2–3 VPCs, cheapest | VPC peering |
 | Expose one service, no network merge | PrivateLink (not TGW) |
 
 That's the plumbing done — next we zoom all the way out to how AWS wants you to *think* about architecture: the Well-Architected Framework.
+
+
+
+## Exam updates and authoritative references
+
+- [How Transit Gateway works](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html): VPC subnet attachment/AZ requirements, route tables, propagated/static routes, ECMP and appliance mode behavior.
+- [Transit Gateway attachments and route tables](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-transit-gateways.html): an attachment has one route-table association; routes can propagate to multiple tables; peering uses static routes.
+- [Transit Gateway 1:1 NAT](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nat-how-it-works.html): useful for some overlapping CIDR cases but requires explicit NAT/routing design.
+- [Transit Gateway multicast domains](https://docs.aws.amazon.com/vpc/latest/tgw/multicast-domains-about.html): multicast requires a configured domain and associated VPC attachments.

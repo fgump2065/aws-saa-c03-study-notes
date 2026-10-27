@@ -38,7 +38,7 @@ User → Route 53 → picks a REGION → ALB in that region → picks an INSTANC
 | **A** | name → IPv4 address | The bread and butter |
 | **AAAA** | name → IPv6 address | "Quad-A" = IPv6 |
 | **CNAME** | name → **another name** | **CANNOT exist at the root/apex** (`example.com` itself) — only on subdomains like `www.example.com` |
-| **Alias** | name → supported AWS resource or another record in the same hosted zone | AWS extension. Works at the apex for supported targets; Route 53 queries to alias records targeting AWS resources are free, and Route 53 follows the target resource's current addresses. TTL is determined by the target. |
+| **Alias** | name → supported AWS resource or another record in the same hosted zone | AWS extension. Works at the apex for supported targets; Alias A/AAAA queries to supported AWS resources are free. Queries to an alias that targets a non-alias record in the same hosted zone are charged at the standard query rate. Route 53 resolves the supported AWS resource to its current addresses. TTL is determined by the target: AWS resource TTL for AWS targets, or the target record TTL for a same-zone record. |
 
 Alias records can point to supported AWS resources such as ELB load balancers, CloudFront distributions, S3 website endpoints, API Gateway, and other supported targets. Alias records can also point to another record in the same hosted zone. AWS resources like ALBs have IPs that change constantly, so you can never hardcode an A record to one.
 
@@ -48,8 +48,8 @@ Alias records can point to supported AWS resources such as ELB load balancers, C
 
 A **hosted zone** is a container for all the DNS records of one domain.
 
-- **Public hosted zone** — answers queries from the whole internet.
-- **Private hosted zone** — answers through the Route 53 Resolver for associated VPCs. For on-premises access, configure hybrid DNS forwarding (for example, Resolver inbound endpoints); association alone does not make it resolvable from on-prem. This is how you create internal names like `db.internal.company.com`. Exam signal: *"DNS names resolvable only within the VPC"* → private hosted zone.
+- **Public hosted zone** — publishes authoritative answers for public DNS once the domain is delegated to its Route 53 name servers at the registrar/parent zone.
+- **Private hosted zone** — answers through the Route 53 Resolver for associated VPCs. For on-premises access, configure hybrid DNS forwarding: an **inbound Resolver endpoint** lets on-prem DNS forward queries into the VPC Resolver; an **outbound endpoint plus forwarding rule** lets VPC clients resolve selected on-prem domains. Association alone does not make a private zone resolvable from on-prem. This is how you create internal names like `db.internal.company.com`. Exam signal: *"DNS names resolvable only within the VPC"* → private hosted zone.
 
 ## Routing policies
 
@@ -57,10 +57,10 @@ This is the heart of the Route 53 exam material. Learn the **signal phrases**:
 
 | Policy | What it does | Exam signal phrase |
 |---|---|---|
-| **Simple** | One record, one answer, no health checks | The default; rarely the answer |
-| **Weighted** | Split traffic by percentage you assign | *"A/B test"*, *"send 10% to the new version"* — **canary** |
+| **Simple** | One routing choice; no health-aware selection. A simple record set can contain multiple values and Route 53 returns them together | Basic single-endpoint mapping |
+| **Weighted** | Split DNS responses by assigned relative weights; health checks can exclude unhealthy records | *"A/B test"*, *"send 10% to the new version"* — **canary** (DNS caching makes observed request shares approximate) |
 | **Latency** | Answers with the region Route 53 estimates will provide the lowest latency for the query source | *"best performance for global users"*, *"lowest latency"* |
-| **Failover** | Primary + secondary; flips when **health check** fails | *"active-passive"*, *"disaster recovery site"* |
+| **Failover** | Primary + secondary; selects secondary when primary is unhealthy | *"active-passive"*, *"disaster recovery site"* |
 | **Geolocation** | Routes according to the query source IP location as estimated by Route 53 | *"Serve users in a country/continent with specific content"*. Add a **Default** record for locations without a matching record; otherwise they get no answer. This is not a precise guarantee of a user's physical location. |
 | **Geoproximity** | Routes toward the closest configured resource location; a **bias** expands or shrinks its geographic coverage | *"gradually shift/increase the traffic share to a region"*, the literal word **"bias"** |
 | **IP-based** | Routes based on the originating IP address range (CIDR) | *"route users from these networks to a specific resource"* |
@@ -82,6 +82,8 @@ Route 53 endpoint health checks are performed by distributed checkers outside yo
 
 **THE trap:** *"health check a private endpoint"* → global checkers can't reach it → **CloudWatch alarm-based health check**.
 
+For an alias record using a non-simple routing policy, **Evaluate target health** can make Route 53 consider the AWS target's health (for example, an ELB). Simple routing ignores this setting; for a non-alias endpoint, configure a Route 53 health check.
+
 You can also build **calculated health checks** — combine up to 256 child checks with AND/OR/NOT logic into one parent check ("healthy only if at least 3 of 5 children are healthy").
 
 ## Failover: who handles what
@@ -91,13 +93,23 @@ You can also build **calculated health checks** — combine up to 256 child chec
 | Instance/target fails health checks | **ELB** stops routing new requests to it | After health-check detection and target-state update |
 | Whole region/site fails | **Route 53** health-checked failover can return the standby record | Depends on health evaluation and DNS/client caching (TTL) |
 
-One neat corollary: if your DR design is **a single instance per region**, there's nothing for an ELB to balance — Route 53 Failover pointing at the instances directly is enough, and you can **skip the ELB entirely** (saves money; the exam likes this).
+With failover records, if the primary is unhealthy and the secondary is healthy, Route 53 returns the secondary. If both are unhealthy, Route 53 returns the primary as a last resort; it does not return no answer. One neat corollary: if your DR design is **a single public instance per Region** and each has a stable address such as an Elastic IP, Route 53 Failover records with health checks can point directly to those endpoints. There is nothing for an ELB to balance, so you may be able to skip the ELB and its cost.
+
+## Current AWS references
+
+- [Choosing between alias and non-alias records](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-alias.html)
+- [Routing policies](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy.html)
+- [Health checks and alias target health](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-how-route-53-chooses-records.html)
+- [CloudWatch alarm health checks](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-creating-values.html)
+- [Route 53 Resolver hybrid DNS](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-overview-DSN-queries-to-vpc.html)
+- [Route 53 alias query pricing](https://aws.amazon.com/route53/pricing/)
+- [Route 53 failover behavior](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-how-route-53-chooses-records.html)
 
 ## Question patterns
 
-> *"Point the apex/root domain example.com at an Application Load Balancer"* → **Alias record** (CNAME is forbidden at the apex; Alias is the AWS answer, free and auto-tracking).
+> *"Point the apex/root domain example.com at an Application Load Balancer"* → **Alias record** (CNAME is forbidden at the apex; Alias is the AWS answer and tracks supported AWS targets. AWS-resource alias queries are free; same-zone record alias queries are charged).
 
-> *"Active-passive setup: send traffic to the standby region only when the primary fails"* → **Failover routing policy + health check** ("active-passive" is the giveaway).
+> *"Active-passive setup: send traffic to the standby region only when the primary fails"* → **Failover routing policy + health check** ("active-passive" is the giveaway; if both records are unhealthy, Route 53 returns the primary as a last resort).
 
 > *"Test a new app version by sending 10% of users to it"* → **Weighted routing** (canary = percentages = weights).
 
@@ -126,6 +138,8 @@ One neat corollary: if your DR design is **a single instance per region**, there
 | "bias", "shift traffic share between regions" | **Geoproximity** |
 | up to 8 healthy answers, DNS-level LB | **Multi-Value answer** |
 | DNS only inside a VPC | **Private hosted zone** |
+| On-prem queries AWS private DNS | Route 53 Resolver inbound endpoint |
+| VPC queries on-prem DNS names | Resolver outbound endpoint + forwarding rule |
 | health check a private endpoint | **CloudWatch alarm-based check** |
 | combine many health checks | Calculated health check |
 | Static anycast IPs and traffic-path failover across Regions | **Global Accelerator** (health detection still takes time) |

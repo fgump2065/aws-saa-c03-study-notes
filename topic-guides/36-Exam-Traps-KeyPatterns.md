@@ -8,26 +8,36 @@ The SAA-C03 isn't trying to see if you've *heard* of services — it's checking 
 
 | THE trap | The truth |
 |---|---|
-| "Read from the RDS Multi-AZ standby to offload queries" | **NO** — the standby is invisible; use **read replicas** for reads |
+| "Read from a standard RDS Multi-AZ DB instance standby to offload queries" | **NO** — that standby cannot serve reads; use a read replica. A **Multi-AZ DB cluster** is different: it has two readable standbys and a reader endpoint |
 | "CNAME record at the zone apex (example.com)" | CNAMEs can't sit at the apex — use an **Alias record** |
 | "Add a deny rule to the security group" | Security groups have **no deny rules** (allow-only, stateful) — deny lives in **NACLs** |
-| "Private subnet reaches S3 via NAT Gateway" | Works but costs money — **Gateway VPC Endpoint** is free and private |
-| "Run the 20-minute job in Lambda" | Lambda caps at **15 minutes** — use Fargate/Batch/Step Functions |
+| "Private subnet reaches S3 via NAT Gateway" | Works but incurs NAT processing/data costs — an **S3 Gateway VPC Endpoint** avoids NAT for S3 traffic and has no endpoint hourly/data-processing charge (ordinary service/data transfer charges can still apply) |
+| "Run a standard 20-minute job in one Lambda invocation" | Standard Lambda invocation caps at **15 minutes** — use ECS/Fargate, AWS Batch, or another long-running compute service; Step Functions can orchestrate work but does not extend a Lambda invocation |
 | "Mount EFS on Windows instances" | EFS is Linux-only — Windows shared storage = **FSx for Windows File Server** |
-| "Snowball imports directly into Glacier" | No — Snowball lands in **S3**, then a **lifecycle policy** moves it to Glacier |
+| "Snowball imports directly into Glacier" | No — legacy Snowball import lands in **S3**, then a **lifecycle policy** transitions objects. Snowball Edge is existing-customers-only; new customers should evaluate current transfer alternatives |
 | "A↔B and B↔C peering lets A reach C" | Peering is **non-transitive** — need **Transit Gateway** (or direct A↔C peering) |
 | "Encrypt the existing unencrypted RDS/EBS in place" | Impossible in place — **snapshot → copy snapshot with encryption → restore** |
 | "FIPS Level 3 means CloudHSM" | Incorrect: standard KMS keys use FIPS 140-3 Level 3 validated HSMs; choose CloudHSM for dedicated customer-controlled HSM requirements |
-| "Shield Standard stops layer-7 application attacks" | Standard is L3/L4 only — L7 protection = **WAF / Shield Advanced** |
+| "Shield Standard stops layer-7 application attacks" | Shield Standard provides automatic L3/L4 DDoS protection; use **AWS WAF** for layer-7 filtering and consider Shield Advanced for enhanced DDoS protection/response |
 | "Apply an SCP to restrict the management account" | SCPs **never affect the management account** |
-| "Replay DynamoDB Streams data from last month" | Streams keep **24 hours** — longer retention → **Kinesis Data Streams** |
+| "Replay DynamoDB Streams data from last month" | DynamoDB Streams keep **24 hours** — use a durable archive or **Kinesis Data Streams** for a separately retained stream (Kinesis retention is configurable up to 365 days) |
 | "Give the ALB a static IP" | ALBs have no static IPs — **NLB** has static/Elastic IPs (or NLB in front of ALB) |
 | "Add an LSI to the existing DynamoDB table" | **LSIs only at table creation** — after creation, add a **GSI** |
 | "Accelerate UDP traffic with CloudFront" | CloudFront is HTTP(S) only — UDP/TCP acceleration = **Global Accelerator** |
 | "Parameter Store rotates the DB password automatically" | No native rotation — automatic rotation = **Secrets Manager** |
 | "One NAT Gateway serves all AZs, highly available" | AZ failure kills it — deploy **one NAT Gateway per AZ** |
 | "SNS alone guarantees consumers never miss messages" | Delivery retries vary by protocol; use **SNS → SQS** for a durable consumer backlog, and a subscription DLQ for failed deliveries |
-| "Direct Connect is encrypted because it's private" | **Not encrypted** — run a **VPN over DX** for encryption |
+| "Direct Connect is encrypted because it's private" | DX is not encrypted by default; use **MACsec** for supported link encryption or an **IPsec VPN overlay** for IP encryption |
+
+Additional traps to keep distinct:
+
+| Confusion | Correct distinction |
+|---|---|
+| "RDS Multi-AZ" always means no readable standby | A traditional Multi-AZ DB **instance** standby is for failover; a Multi-AZ DB **cluster** has two readable standbys and a reader endpoint |
+| "S3 CRR copies all old objects automatically" | CRR replicates eligible objects after configuration; use **S3 Batch Replication** to backfill existing objects |
+| "SCP grants admin permissions" | SCP sets the maximum permissions for identities in member accounts; IAM still must grant the action |
+| "DataSync and Storage Gateway are both migrations" | DataSync copies/synchronizes data; Storage Gateway provides ongoing hybrid access |
+| "KMS multi-Region key is one global endpoint/policy" | Related keys share key material/ID, but each Region has its own regional key resource, policy, grants, and endpoint |
 
 ## Must-know combos (the exam's favorite Lego sets)
 
@@ -86,6 +96,16 @@ The SAA-C03 isn't trying to see if you've *heard* of services — it's checking 
 | Auto-rotation | Secrets Manager |
 | HA NAT | One per AZ |
 | Durable fan-out | SNS → SQS |
-| Encrypted DX | VPN over DX |
+| Encrypt DX link where supported | MACsec |
+| IPsec over DX | Site-to-Site VPN overlay |
+
+## Authoritative references for facts with changing limits
+
+- [Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html): standard function timeout is 900 seconds; special Lambda Managed Instances invocation modes have limited exceptions.
+- [DynamoDB Streams retention](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html) and [Kinesis Data Streams retention](https://docs.aws.amazon.com/streams/latest/dev/kinesis-extended-retention.html): 24-hour DynamoDB Streams lifetime versus configurable Kinesis retention up to 365 days.
+- [RDS Multi-AZ DB cluster endpoints](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts-connection-management.html): reader endpoint routes to readable standby instances.
+- [S3 Batch Replication](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-batch-replication-batch.html): backfill objects that existed before live replication configuration.
 
 Traps mapped, combos memorized — one last sweep remains: the small-but-tested gap-fill services that each show up for one or two easy points.
+
+

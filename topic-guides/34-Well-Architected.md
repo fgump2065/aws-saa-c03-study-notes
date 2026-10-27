@@ -2,7 +2,7 @@
 
 ## The idea
 
-The Well-Architected Framework is AWS's answer to "what does *good* look like in the cloud?" Think of it as a **building inspector's checklist**: a house can stand up and still fail inspection — bad wiring, no fire exits, a heating bill that eats you alive. The framework's **six pillars** are the six things the inspector checks, and on the exam they don't appear as their own questions so much as the *lens* a question forces you to look through.
+The Well-Architected Framework is AWS's answer to "what does *good* look like in the cloud?" Think of it as a **building inspector's checklist**: a house can stand up and still fail inspection — bad wiring, no fire exits, a heating bill that eats you alive. The framework's **six pillars** are the six areas to consider, and on the exam they usually appear as the *lens* a question forces you to look through. A Well-Architected review is a constructive architecture review, not an AWS compliance audit or a guarantee that a workload is secure.
 
 ## The six pillars
 
@@ -11,7 +11,7 @@ The Well-Architected Framework is AWS's answer to "what does *good* look like in
 | **Operational Excellence** | Run and improve: everything as code, small reversible changes | CloudFormation, CloudWatch |
 | **Security** | Least privilege, defense in depth, encrypt everywhere | IAM, KMS, GuardDuty |
 | **Reliability** | Survive failures, recover automatically, stop guessing capacity | Multi-AZ, Auto Scaling Groups, Route 53 |
-| **Performance Efficiency** | Right tool for the job, serverless-first, go global | Lambda, CloudFront, ElastiCache |
+| **Performance Efficiency** | Select and evolve technology to meet requirements efficiently | Lambda, CloudFront, ElastiCache |
 | **Cost Optimization** | Pay only for what you use, and measure it | Cost Explorer, Savings Plans, Spot |
 | **Sustainability** | Maximize utilization, minimize wasted compute | Graviton, serverless |
 
@@ -22,17 +22,19 @@ Quick flavor of each:
 - **Operational Excellence** — infrastructure as code (CloudFormation), frequent small deployments you can roll back, learn from every failure.
 - **Security** — apply least privilege (grant only what's needed), defend in layers (WAF + security groups + NACLs), encrypt at rest and in transit.
 - **Reliability** — assume everything fails; design so nobody notices. Multi-AZ, health checks, auto-recovery.
-- **Performance Efficiency** — don't run a database on EC2 when RDS exists; cache with CloudFront/ElastiCache; experiment often.
+- **Performance Efficiency** — select the right architecture and technology for workload requirements; measure, test, and evolve. Managed services or caching can help when they fit the workload.
 - **Cost Optimization** — right-size, use Spot for interruptible work, Savings Plans for steady work, and *look at the bill* (Cost Explorer).
-- **Sustainability** — the newest pillar: fewer idle servers, efficient hardware (Graviton), serverless where possible.
+- **Sustainability** — reduce environmental impact by improving utilization, choosing efficient hardware, and matching resources to demand.
 
-**The Well-Architected Tool** is a **free questionnaire in the console**: you answer questions about a workload, pillar by pillar, and it produces an **improvement plan**. "Review our architecture against best practices at no cost" → WA Tool.
+**AWS Well-Architected Tool (WA Tool)** lets you document a workload, answer review questions using the Framework and optional lenses, and track risks, milestones, and an improvement plan. It is primarily a guided review workflow; it does not automatically discover and certify every resource. It integrates with services such as Trusted Advisor and Service Catalog AppRegistry to help reviewers gather context. The tool has no additional charge; AWS resources used to implement improvements still incur normal charges.
+
+**Lenses** add workload-specific questions and best practices while using the same six pillars. Examples include Serverless, SaaS, Machine Learning, Generative AI, and Responsible AI lenses; select one when the workload needs specialized guidance.
 
 ## The exam angle (this is the real payoff)
 
-Pillars almost never show up as "which pillar is this?" Instead they hide in the **qualifier** of the question: "**MOST cost-effective** solution," "improve the **reliability**," "with the **LEAST operational overhead**." That qualifier is the tiebreaker — typically **two answers would technically work**, and the pillar keyword tells you which one AWS wants.
+The pillar or qualifier in the question helps you compare solutions: "**MOST cost-effective**," "improve **reliability**," or "with the **LEAST operational overhead**." Check every stated constraint; the lowest cost or most managed option does not win if it violates a requirement.
 
-**THE trap: answering the *working* solution instead of the *qualified* solution.** If two options both solve the problem, the capitalized adjective picks the winner. Read it first, not last.
+**Trap:** an option can satisfy the headline goal but miss a stated constraint. Compare availability, recovery, security, performance, cost, and operational effort in the workload context.
 
 ## Question patterns
 
@@ -40,11 +42,11 @@ Pillars almost never show up as "which pillar is this?" Instead they hide in the
 
 > *"Improve reliability of a single-AZ database"* → **Enable Multi-AZ** (Reliability pillar: survive AZ failure with automatic failover)
 
-> *"LEAST operational overhead to run containers"* → **Fargate over EC2 launch type** (Operational Excellence/managed-first: no servers to patch)
+> *"Run containers without managing EC2 hosts"* → **Fargate** (when its runtime and configuration limits meet the workload requirements)
 
 > *"Improve performance for global users"* → **CloudFront** (Performance Efficiency: go global, cache at the edge)
 
-> *"Ensure the architecture follows AWS best practices at no additional cost"* → **AWS Well-Architected Tool** (free console questionnaire → improvement plan)
+> *"Review a workload against AWS best practices and track improvements"* → **AWS Well-Architected Tool** (guided review, risks, milestones, and improvement plan; not automatic certification)
 
 > *"Reduce the environmental impact of the workload"* → **Graviton instances / serverless** (Sustainability: maximize utilization)
 
@@ -55,10 +57,19 @@ Pillars almost never show up as "which pillar is this?" Instead they hide in the
 | IaC, small reversible changes | Operational Excellence (CloudFormation) |
 | Least privilege, encrypt everywhere | Security (IAM, KMS, GuardDuty) |
 | Survive failure, stop guessing capacity | Reliability (Multi-AZ, ASG, Route 53) |
-| Right tool, serverless-first, edge | Performance Efficiency (Lambda, CloudFront) |
+| Fit technology to performance requirements | Performance Efficiency |
 | Pay for what you use, measure spend | Cost Optimization (Cost Explorer, Savings Plans, Spot) |
 | Maximize utilization, Graviton | Sustainability |
-| Free best-practices review | Well-Architected Tool |
+| Workload review and improvement plan | AWS Well-Architected Tool (guided assessment; no additional tool charge) |
+| Specialized workload guidance | Well-Architected Lens (same six pillars, domain-specific questions) |
 | "MOST cost-effective / LEAST overhead" | The qualifier picks between two working answers |
 
 Keep those qualifiers in your peripheral vision — they matter most in the next section's territory: disaster recovery, where cost versus recovery speed *is* the whole question.
+
+
+
+## Exam updates and authoritative references
+
+- [The six pillars](https://docs.aws.amazon.com/wellarchitected/2025-02-25/framework/the-pillars-of-the-framework.html): the Framework still has six pillars.
+- [AWS Well-Architected Tool](https://docs.aws.amazon.com/wellarchitected/latest/userguide/tool.html) and [reviewing a workload](https://docs.aws.amazon.com/wellarchitected/latest/userguide/start-workflow-review.html): guided documentation and assessment; not an automated certification/audit.
+- [Well-Architected Generative AI Lens](https://docs.aws.amazon.com/wellarchitected/latest/generative-ai-lens/) and [AWS Well-Architected documentation](https://docs.aws.amazon.com/wellarchitected/): lens catalog evolves; use workload-specific lenses when appropriate.

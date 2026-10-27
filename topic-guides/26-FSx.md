@@ -14,30 +14,32 @@ FSx is AWS's answer: **fully managed versions of famous third-party filesystems*
 |---|---|---|
 | **FSx for Windows File Server** | Windows, SMB, NTFS, Active Directory, .NET, "user home directories" | Managed Windows file share |
 | **FSx for Lustre** | HPC, ML training, video rendering, financial simulation, "process S3 data fast" | Parallel filesystem, hundreds of GB/s throughput |
-| **FSx for NetApp ONTAP** | NetApp, SnapMirror, multi-protocol | Managed NetApp; speaks NFS + SMB + iSCSI at once |
+| **FSx for NetApp ONTAP** | NetApp, SnapMirror, multi-protocol | Managed NetApp; supports NFS, SMB, iSCSI, and (on eligible systems) NVMe/TCP |
 | **FSx for OpenZFS** | ZFS, "Linux NFS file server migration" | Managed ZFS with snapshots/clones |
 
 ### FSx for Windows File Server
 - Native **SMB protocol and NTFS**, integrates with **Active Directory** (both AWS Managed AD and your on-prem AD).
-- Supports **Multi-AZ** deployment for high availability.
+- Choose **Multi-AZ** for automatic failover across two AZs; Single-AZ is a lower-cost option and is not AZ-resilient. Both deployment and storage type choices affect availability, performance, and cost. Supports AWS Managed Microsoft AD or self-managed AD; selecting the directory does not remove network, DNS, and security-group prerequisites.
 - THE trap: **EFS is Linux-only — it cannot serve Windows/SMB clients.** The moment you see "Windows," EFS is eliminated.
 
 ### FSx for Lustre
 - "Lustre" = Linux + cluster. Built for **massively parallel access**: machine learning training, video rendering farms, genomics, financial modeling. Scales to **hundreds of GB/s** and millions of IOPS.
-- **Unique superpower: native S3 integration.** Point Lustre at an S3 bucket and it presents the objects as files; results can be written back to S3. "Process data *in S3* with a high-performance filesystem" → Lustre, every time.
+- **S3 integration uses a data repository association (DRA)** on supported SSD/HDD deployments. Intelligent-Tiering does not support linking S3 data repositories. FSx for Lustre imports S3 object metadata into the file namespace, then loads file content on first access (or by preloading). Optional automatic import tracks selected S3 changes; export tasks or automatic export can send file changes back. This is a linked filesystem view/cache workflow, not a general-purpose direct S3 mount. Check association support and sync behavior in the question.
 - Two deployment types:
 
 | Type | Use | Durability |
 |---|---|---|
-| **Scratch** | Short-term, temporary processing | No replication — cheap, data lost if hardware fails |
-| **Persistent** | Long-term storage | Replicated within AZ |
+| **Scratch** | Temporary processing; Scratch 2 is the current scratch generation | No data replication; data might not persist after a file-server failure |
+| **Persistent** | Longer-term workloads; Persistent 2 is the latest generation | SSD/HDD data is replicated within its AZ; Intelligent-Tiering data is replicated across AZs |
 
 ### FSx for NetApp ONTAP
 - The migration landing pad for on-prem **NetApp** appliances. Supports **SnapMirror** replication, so you can mirror on-prem NetApp straight into AWS.
-- **Multi-protocol**: NFS, SMB, *and* iSCSI from one filesystem — the only FSx that serves Linux and Windows clients simultaneously.
+- **Multi-protocol**: supports NFS, SMB, and iSCSI; eligible second-generation systems also support NVMe/TCP. Concurrent NFS and SMB access to the same volume is supported. This is the clearest FSx choice when a question requires shared cross-platform protocol access.
 
 ### FSx for OpenZFS
-- For migrating **ZFS-based** or generic NFS Linux file servers, with ZFS goodies: instant **snapshots and clones**, low-latency performance.
+- For migrating **ZFS-based** or generic NFS Linux file servers, with ZFS goodies: instant **snapshots and clones**, low-latency performance. Current deployment options include Multi-AZ (HA), Single-AZ (HA), and Single-AZ (non-HA); check availability requirements instead of assuming every FSx family has the same deployment choices.
+
+**Availability trap:** FSx for Lustre Persistent SSD/HDD replicates within one AZ; Persistent Intelligent-Tiering replicates across AZs. “Persistent” alone does not mean Multi-AZ. For Windows and ONTAP, explicitly select a Multi-AZ deployment for AZ failover.
 
 **The decision algorithm:** scan the question for a named technology. Windows/SMB/AD → FSx for Windows. HPC or S3-as-a-filesystem → Lustre. NetApp → ONTAP. ZFS → OpenZFS. No named tech, just "shared storage for Linux EC2 instances" → plain EFS.
 
@@ -63,12 +65,24 @@ FSx is AWS's answer: **fully managed versions of famous third-party filesystems*
 |---|---|
 | Windows / SMB / NTFS / AD / .NET | FSx for Windows File Server |
 | HPC / ML training / rendering / GB/s | FSx for Lustre |
-| Process S3 data as files | FSx for Lustre (S3 integration) |
+| Process S3 data with a high-performance parallel filesystem | FSx for Lustre (DRA; metadata import, lazy content load, and configured export) |
 | Temporary + cheapest Lustre | Scratch deployment |
-| Long-term Lustre | Persistent deployment |
+| Long-term Lustre | Persistent deployment (replication scope depends on storage class) |
 | NetApp / SnapMirror | FSx for NetApp ONTAP |
 | NFS + SMB + iSCSI together | FSx for NetApp ONTAP |
+| NVMe/TCP block access | FSx for ONTAP (eligible second-generation systems) |
 | ZFS | FSx for OpenZFS |
 | Plain Linux shared storage | EFS (not FSx at all) |
 
 FSx moves files at specialty speed — but when the data is too big to move over a wire at all, you put it on a truck, which is exactly where the Snow Family comes in.
+
+
+
+
+
+## Exam updates and authoritative references
+
+- [FSx for Windows availability and deployment types](https://docs.aws.amazon.com/fsx/latest/WindowsGuide/high-availability-multiAZ.html): Multi-AZ uses active/standby file servers across two AZs; Single-AZ is not AZ failover.
+- [FSx for Lustre deployment and storage classes](https://docs.aws.amazon.com/fsx/latest/LustreGuide/using-fsx-lustre.html) and [S3 linking requirements](https://docs.aws.amazon.com/fsx/latest/LustreGuide/create-dra-linked-data-repo.html): deployment type and storage class are separate choices; DRA support varies by class.
+- [FSx for ONTAP deployment options](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/high-availability-AZ.html) and [NVMe/TCP support](https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/provision-nvme-linux.html): ONTAP generations and HA pair count constrain features.
+- [FSx for OpenZFS deployment options](https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/what-is-fsx.html): supports Multi-AZ HA and two Single-AZ choices.

@@ -2,66 +2,63 @@
 
 ## The idea
 
-Here's a physics problem AWS can't engineer away: **bandwidth**. Try to upload 100 TB over a 100 Mbps connection and the math says roughly **100+ days** — and that's if nobody else touches the network. Amazon's solution is delightfully low-tech: *never underestimate the bandwidth of a truck full of hard drives*. For customers who already have access, AWS ships a ruggedized, encrypted storage box; data is copied locally and returned for import into S3. **Availability update:** Snowball Edge is no longer available to new customers. New customers should evaluate AWS Data Transfer Terminal or partner solutions for physical transfer, DataSync for online transfer, and Outposts for edge compute.
+Snowball Edge was AWS's rugged device for moving data offline and running selected compute workloads at remote locations. **Availability changed:** since November 7, 2025, Snowball Edge is available only to existing customers. AWS plans to discontinue Snowball support in commercial Regions on December 31, 2026. Snowcone was discontinued in November 2024. Treat device sizes and ordering workflows as legacy exam material, and check the question's date and account eligibility.
 
-**Rule of thumb the exam loves:** if transferring over the network would take **more than about a week**, use a Snow device instead.
+For new customers, AWS points to **DataSync** for online data movement, **AWS Data Transfer Terminal** or partners for offline physical transfer, and **AWS Outposts** for edge compute. Data Transfer Terminal is a reservable physical facility where you bring your own storage device and connect to AWS over its high-speed network; it is not a device-shipping service like Snowball. Existing Snowball customers can continue using eligible devices through the announced support period.
 
-The second superpower: Snow devices carry **compute**. They can run EC2 instances and Lambda functions on-board, which means you can process data at places with no internet at all — ships at sea, mines, military bases, remote research stations. That's "edge computing."
+**Bandwidth estimate:** 100 TB over a perfectly saturated 100 Mbps link takes about 93 days before protocol overhead and contention. Compare actual data volume, effective bandwidth, deadline, and logistics; “over one week means Snow” is only a rough study heuristic, not a universal AWS rule.
 
-## The device lineup
+## Legacy device lineup (exam recognition)
 
-| Device | Capacity | When |
+| Device | Historical capability | Current note |
 |---|---|---|
-| **Snowcone** | 8–14 TB | Tiny, rugged, ships anywhere (even drone-deliverable); small edge sites |
-| **Snowball Edge Storage Optimized** | ~80 TB usable | **The workhorse** — migrations of ~50–500 TB (order several) |
-| **Snowball Edge Compute Optimized** | Less storage, more CPU + **optional GPU** | Edge processing: run EC2/Lambda where there's no connectivity |
-| **Snowmobile** | Historical offering: up to **100 PB** | Do not assume it can be newly ordered; new customers cannot order Snow Family devices. Check account eligibility and current AWS guidance. |
+| **Snowcone** | Small rugged edge device; SSD/HDD models historically offered up to 8 TB | Discontinued; do not recommend ordering it. |
+| **Snowball Edge Storage Optimized** | Current-generation device has 210 TB usable storage; older 80 TB model is retired | Existing customers only; legacy data-transfer and edge option. |
+| **Snowball Edge Compute Optimized** | Up to 104 vCPUs, 416 GB usable memory, and 28 TB NVMe for compute | Existing customers only; no longer describe GPU as an optional current configuration. |
+| **Snowmobile** | Historical proposal for very large transfers (up to 100 PB) | Do not treat as an orderable current product; consider Data Transfer Terminal / partners and confirm AWS guidance. |
 
-Extra flavor points:
-- **Snowcone** comes with the **DataSync agent preinstalled** — copy data on it, and it can sync back online later, or you ship it.
-- Multiple Snowballs can be ordered in parallel for big jobs (e.g., 200 TB ≈ 3 × 80 TB Snowball Edge Storage Optimized).
-- **AWS OpsHub** = the **GUI application** for managing Snow devices (no CLI wrestling required).
+Snowball Edge can run supported EC2-compatible instances and selected local services (including compatible Lambda workloads), enabling processing in disconnected or intermittent-connectivity environments. It is not a general-purpose local AWS Region. Verify supported instance types, APIs, services, and device configuration in the scenario.
 
-## The process
+## Legacy Snowball data-import flow
 
-1. **If your account is eligible**, order the device in the AWS console. New customers cannot order Snowball Edge.
-2. AWS **ships** it to you.
-3. You connect it locally and **copy data — encrypted automatically with KMS** (Key Management Service). Keys never live on the device in usable form.
-4. **Ship it back** (E Ink label updates itself).
-5. AWS **loads the data into S3**, then securely wipes the device.
+1. Eligible existing customer creates a Snowball Edge job.
+2. AWS ships the device; the customer connects it locally and copies data.
+3. Data is protected using the job's KMS key and device security controls.
+4. The device is returned; AWS imports the data into the specified S3 bucket and sanitizes the device after the job.
 
-THE trap: **Snowball cannot import directly into S3 Glacier.** Data always lands in **S3 first**; if you want Glacier, you attach an **S3 lifecycle rule** that transitions the objects afterward. Any answer choice saying "import from Snowball straight to Glacier" is wrong — reliably tested.
+**Exam distinction:** Snowball import jobs target Amazon S3, not S3 Glacier storage classes directly. Land objects in S3, then use an S3 Lifecycle rule to transition them to an archive class. Confirm current job and service availability before applying this workflow operationally.
 
-**Edge computing angle:** Snowball Edge Compute Optimized (with optional GPU) runs EC2 AMIs and Lambda locally. Scenario smells: "vessel collecting sensor data with intermittent connectivity," "remote facility must process video before transfer." Process on the device, ship or sync results later.
+AWS OpsHub is the graphical application used to configure and manage supported Snow devices. DataSync is a separate online transfer service; do not rely on Snowcone having a preinstalled DataSync agent because Snowcone is discontinued.
 
 ## Question patterns
 
-> *"Migrate 200 TB, the site has a 100 Mbps link, deadline in 3 weeks"* → eligible existing Snow customers may use **Snowball Edge Storage Optimized**; new customers should compare **DataSync**, AWS Data Transfer Terminal, and partner transfer options.
+> *“A disconnected vessel must process sensor data locally before synchronization”* → Historically, **Snowball Edge Compute Optimized** for an eligible existing customer; for a new customer, evaluate **Outposts** or another supported edge design.
 
-> *"Decommission an entire datacenter: multiple petabytes (>10 PB) to AWS"* → **Snowmobile** was the historical >10 PB answer (up to 100 PB); new customers cannot order Snow Family devices, so evaluate AWS Data Transfer Terminal or partner options and confirm availability with AWS.
+> *“Import data using a Snowball job directly into S3 Glacier”* → **S3 first, then lifecycle transition**; do not select direct Glacier import.
 
-> *"Research ship must run analysis on collected data with no internet connectivity"* → **Snowball Edge Compute Optimized** (compute at the disconnected edge; GPU if ML is mentioned)
+> *“A new customer needs to move a large dataset offline”* → Evaluate **AWS Data Transfer Terminal** or an AWS Partner solution; DataSync is the online option.
 
-> *"Company wants to archive 80 TB directly into S3 Glacier using Snowball"* → **Import to S3, then lifecycle rule to Glacier** (Snowball can't write to Glacier directly — THE trap)
-
-> *"Small remote clinic needs to transfer ~8–10 TB from a space- and power-constrained site"* → **Snowcone** (tiny footprint, tiny capacity)
-
-> *"Transfer 40 TB once; would take 6 weeks over the existing connection"* → **Snowball Edge** (>1 week over the wire → Snow family)
-
-> *"Manage Snow devices with a graphical interface"* → **AWS OpsHub** (the Snow GUI)
+> *“An eligible existing Snowball customer needs a current high-capacity transfer device”* → Snowball Edge Storage Optimized **210 TB** model; older 80 TB figures are stale.
 
 ## Pocket card
 
 | Keyword | Answer |
 |---|---|
-| Transfer would take > 1 week | Eligible existing Snow customers: Snowball Edge; new customers: DataSync, AWS Data Transfer Terminal, or partner options |
-| 8–14 TB, tiny/rugged/edge | Snowcone |
-| 50–500 TB migration | Snowball Edge Storage Optimized |
-| Process data offline / GPU at edge | Snowball Edge Compute Optimized |
-| > 10 PB, up to 100 PB | Snowmobile is a historical offering; new customers should evaluate Data Transfer Terminal / partners |
-| Straight to Glacier? | No — S3 first + lifecycle rule |
-| Encryption on device | KMS, automatic |
-| GUI for Snow devices | OpsHub |
-| Preinstalled DataSync agent | Snowcone |
+| Snowball Edge availability | Existing customers only since Nov 7, 2025; commercial service discontinuation announced for Dec 31, 2026 |
+| New-customer online transfer | DataSync |
+| New-customer offline physical transfer | AWS Data Transfer Terminal or partner options |
+| New-customer edge compute | Evaluate Outposts |
+| Current Snowball Edge storage device | 210 TB usable (eligible existing customers) |
+| 80 TB Snowball / Snowcone | Stale or discontinued device details |
+| Straight to Glacier? | No — import to S3, then lifecycle transition |
+| Snow device GUI | OpsHub |
+| Snowcone DataSync agent | Historical claim; Snowcone is discontinued |
 
-Once your data (and everything else) is in AWS, you'll want to build environments the same way twice without clicking — that's CloudFormation's whole reason to exist.
+The next note covers CloudFormation: defining repeatable AWS infrastructure as code.
+
+
+## Exam updates and authoritative references
+
+- AWS [Snow device availability update](https://aws.amazon.com/blogs/storage/aws-snow-device-updates/) and [Snowball Edge hardware specifications](https://docs.aws.amazon.com/snowball/latest/developer-guide/device-differences.html): confirms new-customer restriction, announced commercial-Region end date, and current device specifications.
+- [AWS Data Transfer Terminal overview](https://aws.amazon.com/data-transfer-terminal/) and [FAQ](https://aws.amazon.com/data-transfer-terminal/faqs/): bring your own storage device to a reserved terminal; location availability and supported AWS endpoints vary.
+- [AWS Snowball Edge guide](https://docs.aws.amazon.com/snowball/latest/developer-guide/): check current supported device functions and job workflow before operational use.
