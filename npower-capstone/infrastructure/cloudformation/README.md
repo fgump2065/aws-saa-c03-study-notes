@@ -81,7 +81,7 @@ bash capstone.sh resume
 
 Keep the original config and the exact pause-state file from the checkout that paused the deployment. The state is tied to the original AWS account, region, and CloudFormation stacks.
 
-In a fresh checkout, run the preparation command in the [team setup guide](../../README.md#start-here) before running pause or resume.
+On a fresh checkout, pause and resume automatically create the local Python environment and install dependencies when needed.
 
 In Git Bash, set each override separately using your actual paths. This example uses files from another checkout. Git Bash paths such as `/c/Users/…` work for both overrides.
 

@@ -24,7 +24,7 @@ cd aws-saa-c03-study-notes/npower-capstone
 bash capstone.sh prepare
 ```
 
-This creates a local Python environment and installs the project dependencies. Package installation requires internet access.
+This creates a local Python environment and installs the project dependencies. Package installation requires internet access. Commands that need Python can also do this automatically on first use.
 
 **4. Run the project checks**
 
