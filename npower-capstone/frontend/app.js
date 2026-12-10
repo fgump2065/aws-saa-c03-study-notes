@@ -1,10 +1,74 @@
 const $ = (id) => document.getElementById(id);
 let data, activeSet, index = 0, selectedDomain = 'all', selectedTopic = 'all', visibleQuestions = [], selected = new Set(), submitted = false, answered = new Map();
 let pendingAnswer = null;
+const progressKey = 'capstone-quiz-progress-v1';
 const answerKey = (q) => `${q.setId}:${q.number}`;
 const scopeQuestions = () => activeSet
   ? activeSet.questions.map(q => ({ ...q, setId: activeSet.id }))
   : data.sets.flatMap(set => set.questions.map(q => ({ ...q, setId: set.id })));
+
+function saveProgress(question) {
+  try {
+    localStorage.setItem(progressKey, JSON.stringify({
+      setId: activeSet?.id ?? null,
+      domain: selectedDomain,
+      topic: selectedTopic,
+      question: question ? answerKey(question) : null,
+      selected: [...selected],
+      answers: [...answered],
+    }));
+  } catch {
+    // Practice still works when browser storage is unavailable or full.
+  }
+}
+
+function restoreProgress() {
+  let progress;
+  try {
+    progress = JSON.parse(localStorage.getItem(progressKey));
+  } catch {
+    // An unreadable saved session starts with the default selections.
+  }
+
+  if (progress && typeof progress === 'object') {
+    activeSet = data.sets.find(set => set.id === progress.setId) ?? null;
+    if (data.domains.some(domain => domain.id === progress.domain)) selectedDomain = progress.domain;
+    if ((data.topics || []).some(topic => topic.id === progress.topic)) selectedTopic = progress.topic;
+  }
+
+  $('setSelect').value = activeSet ? String(activeSet.id) : 'all';
+  updateDomainOptions();
+  if (!progress || typeof progress !== 'object') return;
+
+  const questions = new Map(data.sets.flatMap(set =>
+    set.questions.map(question => [answerKey({ ...question, setId: set.id }), question])));
+  const validChoices = (choices, question) => Array.isArray(choices)
+    && choices.length > 0
+    && choices.every(letter => question.options.some(option => option.letter === letter));
+
+  if (Array.isArray(progress.answers)) {
+    for (const entry of progress.answers) {
+      if (!Array.isArray(entry)) continue;
+      const [key, result] = entry;
+      const question = questions.get(key);
+      if (question && typeof result?.isCorrect === 'boolean'
+        && validChoices(result.selected, question) && validChoices(result.correct, question)) {
+        answered.set(key, {
+          isCorrect: result.isCorrect,
+          selected: result.selected,
+          correct: result.correct,
+          explanation: typeof result.explanation === 'string' ? result.explanation : '',
+        });
+      }
+    }
+  }
+
+  const savedIndex = visibleQuestions.findIndex(question => answerKey(question) === progress.question);
+  if (savedIndex >= 0) {
+    index = savedIndex;
+    if (validChoices(progress.selected, visibleQuestions[index])) selected = new Set(progress.selected);
+  }
+}
 
 async function init() {
   const response = await fetch('http://127.0.0.1:8083/api/quiz-data');
@@ -38,8 +102,7 @@ async function init() {
   $('previous').addEventListener('click', () => move(-1));
   $('restart').addEventListener('click', () => { const keys = new Set(visibleQuestions.map(answerKey)); for (const key of answered.keys()) if (keys.has(key)) answered.delete(key); selected.clear(); index = 0; render(); });
   activeSet = null;
-  select.value = 'all';
-  updateDomainOptions();
+  restoreProgress();
   render();
 }
 
@@ -116,6 +179,7 @@ function render() {
     $('previous').disabled = true;
     $('next').disabled = true;
     renderScore();
+    saveProgress(null);
     return;
   }
   const result = answered.get(answerKey(q));
@@ -162,6 +226,7 @@ function render() {
   $('next').disabled = !QuizLogic.canMoveNext(answered.has(answerKey(q)), index === visibleQuestions.length - 1);
   renderDots();
   renderScore();
+  saveProgress(q);
 }
 
 async function submitAnswer() {
