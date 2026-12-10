@@ -38,4 +38,8 @@ bash "$base/scripts/deploy.sh" "$config" bootstrap "$tag"
 bash "$base/scripts/deploy.sh" "$config" application "$tag"
 bash "$base/scripts/deploy.sh" "$config" cicd no
 echo "Application: $(output "$STACK_PREFIX-application" ApplicationUrl)"
-echo 'Next: capture the baseline, seed the source repository, then create the pipeline with deploy.sh CONFIG cicd yes.'
+if [[ "${SOURCE_PROVIDER:-CodeCommit}" == Connection ]]; then
+  echo 'Next: capture the baseline and create the pipeline after the configured branch is available in GitHub.'
+else
+  echo 'Next: capture the baseline, seed the source repository, then create the pipeline with deploy.sh CONFIG cicd yes.'
+fi

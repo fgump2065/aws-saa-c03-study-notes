@@ -1,42 +1,42 @@
 # Personal AWS capstone rehearsal
 
-Use Git Bash from the capstone root. This runbook assumes the personal account, the CloudFront-generated HTTPS URL, one allowed viewer IPv4 address, and CodeCommit. The original release passed HTTPS and quiz smoke checks and verified three ECS blue/green cutovers. The revised clean-rebuild sequence still needs a live run.
+Follow the [project README](README.md) for the current GitHub pipeline and personal-account configuration.
 
-## 1. Preserve evidence and decommission
+## Before the demo
 
-```bash
-base=infrastructure/cloudformation
-config="$base/parameters/personal.env"
-mkdir -p evidence/rehearsal-01 evidence/rehearsal-02
-cp -n evidence/before.json evidence/before.verified.json evidence/rehearsal-01/
-bash "$base/scripts/lifecycle.sh" "$config" cleanup evidence/rehearsal-01/cleanup.json
-```
-
-At the prompt, enter your personal AWS account ID only when ready to permanently delete the deployment. The cleanup deletes the CodeCommit repository, ECR images, DynamoDB tables, CloudFront distribution and ALB, and versioned build artifacts owned by these stacks. Export anything you need to keep first. Keep the local private quiz bank and configuration. If a release is active, stop or let it finish. Retry partial teardown with the same cleanup inventory file and read CloudFormation events if a stack reports a deletion failure. Wait for the cleanup verification message before reusing the stack prefix.
-
-## 2. Rebuild from a clean account state
-
-Start Docker Desktop in Linux container mode. Keep `USE_CLOUDFRONT=yes`, `REQUIRE_HTTPS=yes`, `ALLOWED_CIDR=AUTO`, and empty custom domain settings in the personal config. Confirm the account and region in the launcher output before accepting deployment prompts.
+If the environment is paused, restore service capacity and wait for the quiz checks to pass.
 
 ```bash
-bash "$base/scripts/setup.sh" "$config" &&
-bash "$base/scripts/lifecycle.sh" "$config" snapshot evidence/rehearsal-02/before.json &&
-bash "$base/scripts/seed-source.sh" "$config" &&
-bash "$base/scripts/deploy.sh" "$config" cicd yes
+bash capstone.sh resume
 ```
 
-The first command creates the application and CI/CD supporting resources. The pipeline itself is created after the baseline is recorded and the source branch exists. If the baseline fails, resolve the error before publishing source. Use the same network for the CloudFront browser and command-line checks. If the pipeline has no initial execution after creation, start one from CodePipeline.
-
-## 3. Approve and verify
-
-Watch **Source** and **BuildAndTest** succeed. Approve **ApproveRelease** and wait for **Deploy** to succeed for Questions, Scoring and Frontend. Run:
+Open the CloudFront URL from the allowed network. Load a quiz and submit an answer. Capture the baseline before pushing the demo change. Archive previous evidence first if you need to retain it.
 
 ```bash
-bash "$base/scripts/lifecycle.sh" "$config" verify evidence/rehearsal-02/before.json
+bash capstone.sh snapshot
 ```
 
-Success writes `evidence/rehearsal-02/before.verified.json`. It records the changed task revisions and production target groups and checks quiz behavior over CloudFront HTTPS. Keep this file with the new baseline. A second teardown uses a new inventory path under `evidence/rehearsal-02`.
+## During the demo
 
+Show the GitHub change, the CodeBuild result, and the ECR images. Approve the release after BuildAndTest succeeds. In ECS and ALB, show the new task revisions and target-group cutovers for Frontend, Questions, and Scoring. After Deploy finishes, run verification.
+
+```bash
+bash capstone.sh verify
+```
+
+Keep `evidence/before.json` and `evidence/before.verified.json` together.
+
+## After the demo
+
+Once the pipeline is idle, pause if you need the environment again.
+
+```bash
+bash capstone.sh pause
+```
+
+For permanent teardown, follow the [cleanup procedure](infrastructure/cloudformation/README.md#decommission).
+
+The table below records troubleshooting from the original CodeCommit rehearsal.
 ## What failed in the first rehearsal
 
 | Symptom | Fix or checkpoint |
