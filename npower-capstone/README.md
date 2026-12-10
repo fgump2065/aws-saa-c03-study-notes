@@ -1,65 +1,48 @@
-# NPower AWS quiz capstone
+# AWS Quiz Capstone
 
-The demo runs in the presenter's personal AWS account. The quiz frontend, Questions API, and Scoring API run on ECS Fargate behind an Application Load Balancer. CloudFront provides the HTTPS entry point, and DynamoDB stores questions and answers. CodePipeline pulls source from GitHub through AWS CodeConnections. CodeBuild tests the project and pushes container images to ECR. After manual approval, ECS shifts traffic between blue and green target groups.
+This project is a quiz app for AWS certification practice. The team can review the code and run project checks on a laptop. The presenter hosts the live demo in a personal AWS account.
 
-## Prepare the personal account
+## Start here
 
-Open Git Bash in the project's `npower-capstone` folder. Install AWS CLI v2, Python 3.12, and Docker Desktop with Linux containers. Start Docker Desktop before deployment.
+Install **Git for Windows** and **Python 3.12**. Open **Git Bash** in the folder where you want to keep the project. Run each command separately and wait for it to finish before moving on.
 
-```bash
-py -3.12 -m venv .venv
-```
+**1. Clone the repository**
 
 ```bash
-.venv/Scripts/python.exe -m pip install -r scoring-api/requirements.txt
+git clone -b capstone/github-cicd https://github.com/fgump2065/aws-saa-c03-study-notes.git
 ```
 
-For a new deployment, copy the example once. If you already have a deployment, use its existing config with the same AWS profile, account ID, region, and stack prefix.
+**2. Open the capstone folder**
 
 ```bash
-cp -n infrastructure/cloudformation/parameters/personal.env.example infrastructure/cloudformation/parameters/personal.env
+cd aws-saa-c03-study-notes/npower-capstone
 ```
 
-Edit `infrastructure/cloudformation/parameters/personal.env`. Set `AWS_PROFILE` and `EXPECTED_ACCOUNT_ID` for your personal account. Use the deployment region and stack prefix for this environment. In that region, authorize an AWS CodeConnections connection for the GitHub repository and set `CONNECTION_ARN` to its ARN once its status is **Available**. Confirm `FULL_REPOSITORY_ID` and `BRANCH` match the published GitHub source. Keep the local config and evidence out of Git.
-
-## Deploy and verify
-
-Provision the supporting infrastructure and application.
+**3. Set up Python**
 
 ```bash
-bash capstone.sh setup
+bash capstone.sh prepare
 ```
 
-Capture the running baseline.
+This creates a local Python environment and installs the project dependencies. Package installation requires internet access.
+
+**4. Run the project checks**
 
 ```bash
-bash capstone.sh snapshot
+bash capstone.sh check
 ```
 
-Create the pipeline after the source branch is available in GitHub.
+The checks validate the quiz bank and CloudFormation templates and test both APIs with simulated data. These steps need no AWS credentials or Docker. To try the full quiz in a browser, use the demo URL shared by the presenter.
 
-```bash
-bash capstone.sh pipeline
-```
+## Find your way around
 
-After **Source** and **BuildAndTest** succeed, approve **ApproveRelease**. Wait for **Deploy** to finish for all three services, then verify from the allowed network.
+| Folder | What is inside |
+| --- | --- |
+| `frontend/` | Quiz screens, styles, and browser code |
+| `questions-api/` | API that loads quiz questions |
+| `scoring-api/` | API that checks submitted answers |
+| `data/` | Quiz question bank |
+| `docs/` | Architecture diagram and demo checklist |
+| `infrastructure/cloudformation/` | AWS templates, pipeline, and deployment tools |
 
-```bash
-bash capstone.sh verify
-```
-
-## Pause or resume the demo
-
-Finish or stop active pipeline runs before changing capacity. Each command asks you to confirm the configured AWS account ID.
-
-```bash
-bash capstone.sh pause
-```
-
-```bash
-bash capstone.sh resume
-```
-
-Pause saves the original desired counts and scales the three services to zero. Resume restores those counts and checks the quiz through the existing CloudFront URL. Keep the pause state until resume succeeds. The stacks and supporting resources remain provisioned and can still incur charges.
-
-If you paused from an older checkout, [use its existing config and state](infrastructure/cloudformation/README.md#resume-a-previously-paused-deployment). See the [deployment guide](infrastructure/cloudformation/README.md) for configuration and teardown, and the [rehearsal runbook](REHEARSAL-RUNBOOK.md) for demo checkpoints.
+From this folder, use `bash capstone.sh --help` to see the available commands. The [personal AWS deployment guide](infrastructure/cloudformation/README.md) is for the presenter. The [demo checklist](docs/demo-checklist.md) lists what to verify before, during, and after the presentation.

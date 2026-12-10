@@ -1,6 +1,6 @@
-# Personal AWS capstone rehearsal
+# Demo checklist
 
-Follow the [project README](README.md) for the current GitHub pipeline and personal-account configuration.
+Complete the initial setup in the [personal AWS deployment guide](../infrastructure/cloudformation/README.md) before the demo.
 
 ## Before the demo
 
@@ -34,7 +34,7 @@ Once the pipeline is idle, pause if you need the environment again.
 bash capstone.sh pause
 ```
 
-For permanent teardown, follow the [cleanup procedure](infrastructure/cloudformation/README.md#decommission).
+For permanent teardown, follow the [cleanup procedure](../infrastructure/cloudformation/README.md#decommission).
 
 The table below records troubleshooting from the original CodeCommit rehearsal.
 ## What failed in the first rehearsal

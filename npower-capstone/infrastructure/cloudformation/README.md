@@ -1,6 +1,18 @@
 # Personal AWS deployment guide
 
-Run commands from the capstone project folder in Git Bash. Follow the [project README](../../README.md) to configure your personal AWS profile and GitHub connection. CloudFormation creates the network, ECR repositories, DynamoDB tables, Fargate services, ALB, CloudFront distribution, and CI/CD resources.
+Complete the [team setup](../../README.md#start-here) first. Run the commands below from the same capstone folder in Git Bash. The presenter uses a personal AWS account for the demo. CloudFormation creates the network, ECR repositories, DynamoDB tables, Fargate services, ALB, CloudFront distribution, and CI/CD resources.
+
+## Prepare a new deployment
+
+Install AWS CLI v2 and Docker Desktop, and start Docker Desktop with Linux containers. Set up an AWS CLI profile for your personal account. In your chosen AWS region, authorize a GitHub CodeConnections connection for the repository and wait for its status to show **Available**.
+
+Create the local config file.
+
+```bash
+bash capstone.sh configure
+```
+
+Open `infrastructure/cloudformation/parameters/personal.env` in a text editor and fill in the settings below. Keep the file local. For an existing deployment, reuse its config and deployment settings.
 
 ## Configuration
 
@@ -19,24 +31,70 @@ CloudFront forwards uncached quiz and API requests to the ALB using an origin he
 
 Setup validates the quiz bank before seeding DynamoDB. It uses `private-data/quiz-data.js` when present and otherwise uses the tracked `data/quiz-data.js`.
 
+## Deploy and verify
+
+Run each command separately. Wait for each step to finish before continuing.
+
+**1. Deploy the application and supporting resources.**
+
+```bash
+bash capstone.sh setup
+```
+
+**2. Record the running application before the first pipeline release.**
+
+```bash
+bash capstone.sh snapshot
+```
+
+**3. Create the pipeline after confirming the source branch is on GitHub.**
+
+```bash
+bash capstone.sh pipeline
+```
+
+**4. Approve and verify the release.** In CodePipeline, wait for **Source** and **BuildAndTest** to succeed, then approve **ApproveRelease**. After **Deploy** finishes for all three services, run this from the allowed network.
+
+```bash
+bash capstone.sh verify
+```
+
 ## Demo operations
 
-The [project README](../../README.md) lists the steps to deploy, capture a baseline, create the pipeline, and verify the release. Verification compares the deployed task definitions and production target groups with the baseline and runs application checks. Capture a fresh baseline before each release and archive any earlier evidence you need.
+Verification compares the deployed task definitions and production target groups with the baseline and runs application checks. Capture a fresh baseline before each release and archive any earlier evidence you need.
 
-Pause and resume use the existing three ECS services and require a completed CI/CD stack. Finish or stop any active pipeline execution before pausing or resuming. While paused, avoid starting a new execution or pushing commits to the pipeline branch. Pause disables the inbound Deploy transition and scales the services to zero. Resume restores the recorded counts, checks the application, and restores the Deploy transition if it was enabled before pause. If a command fails after saving state, retry with the same state file. The default personal config uses `evidence/personal/paused-capacity.json`.
+Pause and resume use the existing three ECS services and require a completed CI/CD stack. Finish or stop any active pipeline execution before pausing or resuming. While paused, avoid starting a new execution or pushing commits to the pipeline branch. Pause disables the inbound Deploy transition and scales the services to zero. Resume restores the recorded counts, checks the application, and restores the Deploy transition if it was enabled before pause. If a command fails after saving state, retry with the same state file. The default personal config uses `evidence/personal/paused-capacity.json`. The ALB, CloudFront, and other resources stay provisioned and can still incur charges.
+
+**Pause the demo**
+
+```bash
+bash capstone.sh pause
+```
+
+**Resume the demo**
+
+```bash
+bash capstone.sh resume
+```
 
 ### Resume a previously paused deployment
 
 Keep the original config and the exact pause-state file from the checkout that paused the deployment. The state is tied to the original AWS account, region, and CloudFormation stacks.
 
-In Git Bash, set each override separately using your actual paths. Use absolute paths if the files are in another checkout.
+In a fresh checkout, run the preparation command in the [team setup guide](../../README.md#start-here) before running pause or resume.
+
+In Git Bash, set each override separately using your actual paths. This example uses files from another checkout. Git Bash paths such as `/c/Users/…` work for both overrides.
 
 ```bash
-export CAPSTONE_CONFIG=infrastructure/cloudformation/parameters/github-personal.env
+prior="/c/Users/Your Name/Documents/capstonePractice/capstone-practice-latest/npower-capstone"
 ```
 
 ```bash
-export CAPSTONE_PAUSE_STATE=evidence/github-rehearsal/paused-capacity.json
+export CAPSTONE_CONFIG="$prior/infrastructure/cloudformation/parameters/github-personal.env"
+```
+
+```bash
+export CAPSTONE_PAUSE_STATE="$prior/evidence/github-rehearsal/paused-capacity.json"
 ```
 
 ```bash
