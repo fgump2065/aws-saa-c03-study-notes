@@ -14,7 +14,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["snapshot", "verify", "cleanup", "preflight"])
     parser.add_argument("evidence", nargs="?", type=Path)
+    parser.add_argument("--output", type=Path, help="Where to save the verification result")
     args = parser.parse_args()
+    if args.output and args.mode != "verify":
+        parser.error("--output is only supported for verification")
     if args.mode != "preflight" and not args.evidence:
         parser.error("Supply a local evidence file path")
 
@@ -52,7 +55,9 @@ def main():
     result = {"scope": scope, "stack": app["StackId"], "services": current}
     if previous:
         result["previous"] = previous["services"]
-    destination = args.evidence if previous is None else args.evidence.with_suffix(".verified.json")
+    destination = args.evidence
+    if previous is not None:
+        destination = args.output or args.evidence.with_suffix(".verified.json")
     with destination.open("x", encoding="utf-8") as handle:
         json.dump(result, handle, indent=2)
     print(f"{args.mode} evidence saved to {destination}")

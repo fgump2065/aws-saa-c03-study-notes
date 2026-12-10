@@ -24,12 +24,12 @@ Show the GitHub change, the CodeBuild result, and the ECR images. Approve the re
 bash capstone.sh verify
 ```
 
-Keep `evidence/before.json` and `evidence/before.verified.json` together. The verified file contains both the previous and current deployment details.
+Keep `evidence/production-baseline.json` and `evidence/blue-green-verification.json` together. The verified file contains both the previous and current deployment details.
 
 For a presentation copy, name it after the app version that was deployed. For example, after verifying v3:
 
 ```bash
-cp evidence/before.verified.json evidence/v3-blue-green-verification.json
+cp evidence/blue-green-verification.json evidence/v3-blue-green-verification.json
 ```
 
 Keep the evidence files local. Before capturing the next baseline, move the original baseline and verified files into a local archive so the next run can reuse the default filenames.

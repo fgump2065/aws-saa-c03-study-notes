@@ -7,4 +7,5 @@ if [[ "$mode" == cleanup ]]; then
   approve "permanently delete the capstone stacks, quiz tables, repositories, and artifact versions"
 fi
 if [[ -x .venv/Scripts/python.exe ]]; then python_bin=.venv/Scripts/python.exe; else python_bin=python; fi
-"$python_bin" infrastructure/cloudformation/scripts/lifecycle.py "$mode" "$evidence"
+shift 3
+"$python_bin" infrastructure/cloudformation/scripts/lifecycle.py "$mode" "$evidence" "$@"

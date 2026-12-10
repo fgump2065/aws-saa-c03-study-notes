@@ -88,9 +88,14 @@ case "$1" in
     setup) bash "$base/scripts/setup.sh" "$config" ;;
     snapshot)
         mkdir -p evidence
-        bash "$base/scripts/lifecycle.sh" "$config" snapshot evidence/before.json ;;
+        bash "$base/scripts/lifecycle.sh" "$config" snapshot evidence/production-baseline.json ;;
     pipeline) bash "$base/scripts/deploy.sh" "$config" cicd yes ;;
-    verify) bash "$base/scripts/lifecycle.sh" "$config" verify evidence/before.json ;;
+    verify)
+        baseline=evidence/production-baseline.json
+        if [[ ! -f "$baseline" && -f evidence/before.json ]]; then
+            baseline=evidence/before.json
+        fi
+        bash "$base/scripts/lifecycle.sh" "$config" verify "$baseline" --output evidence/blue-green-verification.json ;;
     pause|resume) bash "$base/scripts/capacity.sh" "$config" "$1" "$pause_state" ;;
     cleanup)
         mkdir -p evidence

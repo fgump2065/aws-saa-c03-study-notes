@@ -61,7 +61,7 @@ bash capstone.sh verify
 
 ## Demo operations
 
-Verification compares the deployed task definitions and production target groups with the baseline and runs application checks. Capture a fresh baseline before each release and archive any earlier evidence you need.
+Verification compares the deployed task definitions and production target groups with the baseline and runs application checks. The snapshot saves `evidence/production-baseline.json`, and verification saves `evidence/blue-green-verification.json`. Archive both before starting another release. Verification can also read an existing `evidence/before.json` if the new baseline is absent.
 
 Pause and resume use the existing three ECS services and require a completed CI/CD stack. Finish or stop any active pipeline execution before pausing or resuming. While paused, avoid starting a new execution or pushing commits to the pipeline branch. Pause disables the inbound Deploy transition and scales the services to zero. Resume restores the recorded counts, checks the application, and restores the Deploy transition if it was enabled before pause. If a command fails after saving state, retry with the same state file. The default personal config uses `evidence/personal/paused-capacity.json`. The ALB, CloudFront, and other resources stay provisioned and can still incur charges.
 
