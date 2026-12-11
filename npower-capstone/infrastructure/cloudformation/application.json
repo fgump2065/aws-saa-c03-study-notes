@@ -9,6 +9,12 @@
       "Type": "String",
       "AllowedPattern": "[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"
     },
+    "AdditionalViewerCidr": {
+      "Type": "String",
+      "Description": "Optional second public IPv4 /32 for CloudFront viewer access",
+      "Default": "",
+      "AllowedPattern": "(?:(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/32)?"
+    },
     "AllowedCidr": {
       "Type": "String",
       "Description": "Your public IPv4 CIDR; restrict demo access",
@@ -1059,7 +1065,7 @@
           "Runtime": "cloudfront-js-2.0"
         },
         "FunctionCode": {
-          "Fn::Sub": "function handler(event) { if (event.viewer.ip + '/32' !== '${AllowedCidr}') { return {statusCode: 403, statusDescription: 'Forbidden'}; } return event.request; }"
+          "Fn::Sub": "function handler(event) { var viewerCidr = event.viewer.ip + '/32'; if (viewerCidr !== '${AllowedCidr}' && viewerCidr !== '${AdditionalViewerCidr}') { return {statusCode: 403, statusDescription: 'Forbidden'}; } return event.request; }"
         }
       }
     },
