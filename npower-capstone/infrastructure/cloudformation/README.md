@@ -31,6 +31,10 @@ CloudFront forwards uncached quiz and API requests to the ALB using an origin he
 
 Setup validates the quiz bank before seeding DynamoDB. It uses `private-data/quiz-data.js` when present and otherwise uses the tracked `data/quiz-data.js`.
 
+Set `PUBLIC_CLOUDFRONT_ACCESS=yes` in your local environment file to let anyone open the CloudFront URL and use the quiz API. In restricted mode, set `ADDITIONAL_VIEWER_CIDR` to a second visitor's public IPv4 address followed by `/32`.
+
+For an existing deployment, run `bash infrastructure/cloudformation/scripts/deploy.sh <env-file> application <existing-image-tag>` from the capstone directory. When running this phase directly, set `ALLOWED_CIDR` to the current primary IPv4 /32.
+
 ## Deploy and verify
 
 Run each command separately. Wait for each step to finish before continuing.

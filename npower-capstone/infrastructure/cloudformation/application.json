@@ -9,6 +9,11 @@
       "Type": "String",
       "AllowedPattern": "[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"
     },
+    "PublicCloudFrontAccess": {
+      "Type": "String",
+      "Default": "no",
+      "AllowedValues": ["yes", "no"]
+    },
     "AdditionalViewerCidr": {
       "Type": "String",
       "Description": "Optional second public IPv4 /32 for CloudFront viewer access",
@@ -1065,7 +1070,7 @@
           "Runtime": "cloudfront-js-2.0"
         },
         "FunctionCode": {
-          "Fn::Sub": "function handler(event) { var viewerCidr = event.viewer.ip + '/32'; if (viewerCidr !== '${AllowedCidr}' && viewerCidr !== '${AdditionalViewerCidr}') { return {statusCode: 403, statusDescription: 'Forbidden'}; } return event.request; }"
+          "Fn::Sub": "function handler(event) { if ('${PublicCloudFrontAccess}' === 'yes') { return event.request; } var viewerCidr = event.viewer.ip + '/32'; if (viewerCidr !== '${AllowedCidr}' && viewerCidr !== '${AdditionalViewerCidr}') { return {statusCode: 403, statusDescription: 'Forbidden'}; } return event.request; }"
         }
       }
     },

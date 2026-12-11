@@ -20,8 +20,10 @@ case "$phase" in
   : "${ALLOWED_CIDR:?}"
   prefix_list=
   additional_viewer_cidr=
+  public_cloudfront_access=no
   if [[ "${USE_CLOUDFRONT:-no}" == yes ]]; then
     [[ "$ALLOWED_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/32$ ]] || { echo 'CloudFront practice mode requires an IPv4 /32.' >&2; exit 1; }
+    public_cloudfront_access="${PUBLIC_CLOUDFRONT_ACCESS:-no}"
     additional_viewer_cidr="${ADDITIONAL_VIEWER_CIDR:-}"
     prefix_list="$(aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing --query 'PrefixLists[0].PrefixListId' --output text)"
     [[ "$prefix_list" == pl-* ]] || { echo 'CloudFront origin prefix list is unavailable.' >&2; exit 1; }
@@ -31,7 +33,7 @@ case "$phase" in
     aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$tag" >/dev/null
   done
   approve "create/update application resources"
-  aws cloudformation deploy --stack-name "$STACK_PREFIX-application" --template-file "$base/application.json" --capabilities CAPABILITY_IAM --parameter-overrides "FoundationStack=$STACK_PREFIX-foundation" "ImageTag=$tag" "AllowedCidr=$ALLOWED_CIDR" "AdditionalViewerCidr=$additional_viewer_cidr" "CertificateArn=${CERTIFICATE_ARN:-}" "DomainName=${DOMAIN_NAME:-}" "HostedZoneId=${HOSTED_ZONE_ID:-}" "PermissionsBoundaryArn=${PERMISSIONS_BOUNDARY_ARN:-}" "CloudFrontPrefixListId=$prefix_list"
+  aws cloudformation deploy --stack-name "$STACK_PREFIX-application" --template-file "$base/application.json" --capabilities CAPABILITY_IAM --parameter-overrides "FoundationStack=$STACK_PREFIX-foundation" "ImageTag=$tag" "AllowedCidr=$ALLOWED_CIDR" "AdditionalViewerCidr=$additional_viewer_cidr" "PublicCloudFrontAccess=$public_cloudfront_access" "CertificateArn=${CERTIFICATE_ARN:-}" "DomainName=${DOMAIN_NAME:-}" "HostedZoneId=${HOSTED_ZONE_ID:-}" "PermissionsBoundaryArn=${PERMISSIONS_BOUNDARY_ARN:-}" "CloudFrontPrefixListId=$prefix_list"
   ;;
  cicd)
   if [[ "${SOURCE_PROVIDER:-CodeCommit}" == Connection ]]; then : "${CONNECTION_ARN:?}" "${FULL_REPOSITORY_ID:?}"; fi
